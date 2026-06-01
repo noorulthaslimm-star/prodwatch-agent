@@ -4,59 +4,52 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-**ProdWatch** — a UiPath agent (Test-a-Thon submission) that takes one URL and produces an HTML report with
-three deterministic analyses (Live Experience Forensics, API Toxicity Analysis, Deployment Blast Score) plus
-an opt-in AI "Dev Prescription Engine". Spec: `PostProduction_QA_Agent_Submission.docx`. User-facing docs:
-`README.md`. Score definitions: `docs/SCORING.md`.
+**ProdWatch** — a UiPath **coded agent** (Python + LangGraph) for the UiPath Test-a-Thon. Given a URL it
+measures the live page, scores it deterministically, and uses an LLM to plan re-checks and write a developer
+prescription + GO/NO-GO. Spec: `PostProduction_QA_Agent_Submission.docx`. Rubric: `hackathon_requirement.txt`.
+User guide: `README.md`. Score definitions: `docs/SCORING.md`.
 
-## Architecture — the one thing to understand
+> **History (important context):** this started as a UiPath Studio *Desktop* workflow (browser + Inject JS Script).
+> That approach can't run as a cloud Solution/Agent — which the hackathon requires — so it was re-architected into
+> this cloud-native coded agent. The old version is archived under `legacy-studio-desktop/` (superseded; don't build on it).
 
-The intelligence is **not** in the UiPath workflow. It is in **[`Scripts/collector.js`](Scripts/collector.js)**,
-a single `function(element, input)` that runs *inside the target page* (via the Inject JS Script activity),
-reads the browser Performance/Resource Timing APIs, and computes **everything** — metrics, API toxicity
-classes, performance score, Deployment Blast Score (vs. the baseline passed in as `input`), and the
-pre-rendered HTML report body.
+## Architecture — where things live
 
-It returns **one string** whose fields are joined by the sentinel `~|PRODWATCH|~` (7 fields, 0-based):
-`criticalFailure | blastScore | verdict | deterministicHtml | aiPromptPayload | newBaseline | fullJson`.
-This delimited-string contract is deliberate: the UiPath workflow parses it with a plain `String.Split`, so
-the project depends on **only** `UiPath.System.Activities` + `UiPath.UIAutomation.Activities` (no JSON package),
-which maximizes clone-and-restore compatibility on older Studio. **If you change the field order/count in
-collector.js, update the `parts(...)` reads in `Main.xaml` and the split logic to match.**
+- **`main.py`** — the LangGraph agent. Compiled `graph` is the entrypoint (`langgraph.json` → `main:graph`).
+  Nodes: `measure → triage → (conditional re-measure) → prescribe → assemble`. Input/output are Pydantic
+  models (`AgentInput{url, max_attempts}` / `AgentOutput{blast_score, verdict, critical, ...}`); `State` holds
+  the working fields. LLM is reached via `uipath_langchain.chat.UiPathChat` (tenant LLM Gateway — **no API key**),
+  instantiated lazily in `_get_llm()`.
+- **`prodwatch/`** — framework-free core (imports only stdlib + `requests`), so it's unit-testable without UiPath:
+  - `measure.py` — the measurement *tool*: HTTP-only probe of the page + its real sub-resources. **Only captures
+    actual loaded assets** (`<script src>`, `<img src>`, stylesheet/icon `<link>`, fetch/API hints) — never `<a href>`.
+  - `scoring.py` — deterministic forensics / toxicity classification / blast score. **Single source of truth for
+    thresholds** (the `T`-style constants at top); keep `docs/SCORING.md` in sync.
+  - `report.py` — renders `Templates/report.html` (token replacement) from a scores dict.
+  - `prompts.py` — `TRIAGE_SYSTEM` (re-check decision) and `PRESCRIBE_SYSTEM` (returns an HTML fragment).
 
-`Main.xaml` is intentionally thin: resolve paths → read template + baseline → `While` loop (Open Browser →
-Inject collector.js → split → set fields → re-run if `criticalFailure` and attempts remain) → assemble report
-via `String.Replace` token substitution → write `Output/report_<ts>.html` and `Data/baseline.json`.
+**Design rule:** numbers are deterministic (scoring.py); the LLM only *plans re-checks* and *writes prose*. Don't
+move scoring into the LLM — reproducibility is the point. The agentic re-plan = the `triage` LLM deciding `CONFIRM`
+(re-measure) vs `PROCEED`, routed by `route_after_triage`.
 
-## Constraints that shaped the design (don't undo these without reason)
+## Build / run / test
 
-- **Target: UiPath Studio Desktop 2023.4+, Windows-Legacy framework, VisualBasic expressions.** Chosen for
-  broad compatibility with an older Studio. `project.json` pins `[23.4.x]` packages.
-- **Browser path uses the *classic* Open Browser + Inject JS Script (file-based `ScriptName`)**, not the modern
-  "Use Application/Browser" card — it hand-authors far more reliably, and collector.js only touches *native*
-  browser APIs (`performance`, `location`), which are reachable even from the extension's isolated world, so
-  ExecutionWorld=Page is not required.
-- **The AI step is opt-in and degrades gracefully.** Default `aiHtml` is read from `Templates/ai_placeholder.html`;
-  wiring a GenAI Content Generation activity (README § Enable the AI layer) needs the user's tenant connection,
-  which can't be embedded. The report is fully functional without it.
-- **Scores are deterministic and documented** in `docs/SCORING.md`. The LLM never computes a score — keep it that way.
+No build step runnable headless here (the agent needs the `uipath` runtime + tenant auth). Verify the parts that hold logic:
 
-## Verifying changes
+```bash
+python3 tests/test_scoring.py        # deterministic scoring + report render (no network, no LLM)
+python3 -m py_compile main.py prodwatch/*.py   # syntax check (won't resolve uipath/langgraph imports)
+```
 
-There is no UiPath build step runnable here (Studio is Windows-only). Verify the **collector** — the part that
-holds the logic — directly:
-
-- **Logic test (no browser):** mock `performance`/`document`/`location` in Node, `eval` the function, split the
-  output on `~|PRODWATCH|~`, and assert fields. (The development smoke test exercised healthy, toxic+regression,
-  and cross-origin/legacy scenarios and a full template render.)
-- **Real browser:** paste the collector body into Chrome DevTools console as
-  `(function(el,inp){ /* body */ })(document.body, "")` on a real page and inspect the returned string.
-- **XAML sanity:** `xmllint --noout Main.xaml` confirms well-formedness (it won't validate UiPath semantics —
-  only Studio does that).
+Full run (user's machine, deps installed): `uipath auth` → `uipath init` → `uipath run agent '{"url":"..."}'`.
+`measure.py` + `scoring.py` can be exercised live against any URL with just `requests` (see the smoke test in history).
 
 ## Gotchas
 
-- `Main.xaml` is hand-authored. The browser activities (Open Browser / Inject JS Script target) and flow-control
-  may need a one-time verify/re-indicate when first opened in Studio — expected, documented in README.
-- Generated outputs (`Output/report_*.html`, `Output/ai_prompt_latest.json`, `Data/baseline.json`) are
-  git-ignored; the committed seed is `Data/baseline.example.json`.
+- `prodwatch/*` must stay import-clean (no `uipath`/`langgraph`/`langchain` imports) so tests run without the SDK.
+  All heavy imports live in `main.py`.
+- The 7-field delimited contract from the old `collector.js` is gone — the agent passes Python dicts internally now.
+- LLM nodes are wrapped in try/except: a failed call never blocks the report (falls back to a placeholder fragment).
+- Generated output (`Output/report_*.html`, `Output/baselines/`, `.env`, `*.nupkg`) is git-ignored.
+- Measurement is HTTP-only (no headless browser) → no FCP/LCP; forensics use load/TTFB/weight. Swappable for the
+  PageSpeed/Lighthouse API later for richer metrics (would change only `measure.py` + a few score bands).

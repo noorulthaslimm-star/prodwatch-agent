@@ -1,0 +1,6 @@
+{
+  "ProjectType": "Agent",
+  "Name": "prodwatch-agent",
+  "Description": "ProdWatch \u2014 Post-Production Intelligent QA Agent (UiPath coded agent, LangGraph)",
+  "MainFile": null
+}

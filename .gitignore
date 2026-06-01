@@ -29,3 +29,6 @@ Output/baselines/
 # --- OS noise ---
 .DS_Store
 Thumbs.db
+
+# UiPath agent runtime cache/state
+__uipath/

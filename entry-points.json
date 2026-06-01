@@ -1,0 +1,147 @@
+{
+    "$schema": "https://cloud.uipath.com/draft/2024-12/entry-point",
+    "$id": "entry-points.json",
+    "entryPoints": [
+        {
+            "filePath": "agent",
+            "uniqueId": "7ae2423b-4e61-4460-a64e-4998cadf70fc",
+            "type": "agent",
+            "input": {
+                "type": "object",
+                "properties": {
+                    "url": {
+                        "description": "The URL to investigate, e.g. https://example.com",
+                        "title": "Url",
+                        "type": "string"
+                    },
+                    "max_attempts": {
+                        "default": 2,
+                        "description": "Max measurement attempts for the agentic re-check",
+                        "title": "Max Attempts",
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "url"
+                ]
+            },
+            "output": {
+                "type": "object",
+                "properties": {
+                    "blast_score": {
+                        "default": 0,
+                        "title": "Blast Score",
+                        "type": "integer"
+                    },
+                    "verdict": {
+                        "default": "",
+                        "title": "Verdict",
+                        "type": "string"
+                    },
+                    "critical": {
+                        "default": false,
+                        "title": "Critical",
+                        "type": "boolean"
+                    },
+                    "performance_score": {
+                        "default": 0,
+                        "title": "Performance Score",
+                        "type": "integer"
+                    },
+                    "summary": {
+                        "default": "",
+                        "title": "Summary",
+                        "type": "string"
+                    },
+                    "report_path": {
+                        "type": "string"
+                    },
+                    "report_html": {
+                        "default": "",
+                        "title": "Report Html",
+                        "type": "string"
+                    }
+                },
+                "required": []
+            },
+            "graph": {
+                "nodes": [
+                    {
+                        "id": "__start__",
+                        "name": "__start__",
+                        "type": "__start__",
+                        "subgraph": null,
+                        "metadata": {}
+                    },
+                    {
+                        "id": "measure",
+                        "name": "measure",
+                        "type": "node",
+                        "subgraph": null,
+                        "metadata": {}
+                    },
+                    {
+                        "id": "triage",
+                        "name": "triage",
+                        "type": "node",
+                        "subgraph": null,
+                        "metadata": {}
+                    },
+                    {
+                        "id": "prescribe",
+                        "name": "prescribe",
+                        "type": "node",
+                        "subgraph": null,
+                        "metadata": {}
+                    },
+                    {
+                        "id": "assemble",
+                        "name": "assemble",
+                        "type": "node",
+                        "subgraph": null,
+                        "metadata": {}
+                    },
+                    {
+                        "id": "__end__",
+                        "name": "__end__",
+                        "type": "__end__",
+                        "subgraph": null,
+                        "metadata": {}
+                    }
+                ],
+                "edges": [
+                    {
+                        "source": "__start__",
+                        "target": "measure",
+                        "label": null
+                    },
+                    {
+                        "source": "measure",
+                        "target": "triage",
+                        "label": null
+                    },
+                    {
+                        "source": "prescribe",
+                        "target": "assemble",
+                        "label": null
+                    },
+                    {
+                        "source": "triage",
+                        "target": "measure",
+                        "label": null
+                    },
+                    {
+                        "source": "triage",
+                        "target": "prescribe",
+                        "label": null
+                    },
+                    {
+                        "source": "assemble",
+                        "target": "__end__",
+                        "label": null
+                    }
+                ]
+            }
+        }
+    ]
+}

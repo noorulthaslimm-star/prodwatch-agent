@@ -1,0 +1,19 @@
+<h3>Executive Summary</h3>
+<p>The deterministic forensics, API toxicity table, and Deployment Blast Score above are
+complete and were computed from the page's own browser timing data — no AI required for those.</p>
+
+<div class="fix-card">
+  <b>AI Dev Prescription Engine — not yet wired to your tenant.</b>
+  <p>This run did not call an LLM, so the developer fix-cards below are not generated.
+  Enabling them takes ~2 minutes and uses your UiPath GenAI credits (no API key):</p>
+  <ol>
+    <li>In Studio, open <code>Main.xaml</code> and find the <b>"AI Dev Prescription"</b> sequence.</li>
+    <li>Drag in a UiPath GenAI <b>Content Generation</b> activity (create the one-time
+        "UiPath GenAI Activities" connection when prompted — see <code>README.md</code> § Enable the AI layer).</li>
+    <li>Set its <b>Prompt</b> to the contents of <code>aiPromptPayload</code> (also saved this run to
+        <code>Output/ai_prompt_*.json</code>) and its <b>System Prompt</b> to the text in
+        <code>Scripts/ai_system_prompt.txt</code>.</li>
+    <li>Assign the activity's output to the <code>aiHtml</code> variable, replacing this placeholder read.</li>
+  </ol>
+  <p class="muted">Until then, the report is fully functional — only this AI narrative section is a placeholder.</p>
+</div>

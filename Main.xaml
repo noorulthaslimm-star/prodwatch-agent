@@ -1,0 +1,236 @@
+<Activity mc:Ignorable="sap sap2010" x:Class="ProdWatch.Main"
+ xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+ xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+ xmlns:mva="clr-namespace:Microsoft.VisualBasic.Activities;assembly=System.Activities"
+ xmlns:s="clr-namespace:System;assembly=mscorlib"
+ xmlns:sap="http://schemas.microsoft.com/netfx/2009/xaml/activities/presentation"
+ xmlns:sap2010="http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation"
+ xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System"
+ xmlns:sco="clr-namespace:System.Collections.ObjectModel;assembly=System"
+ xmlns:ui="http://schemas.uipath.com/workflow/activities"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <x:Members>
+    <x:Property Name="in_TargetUrl" Type="InArgument(x:String)" />
+    <x:Property Name="in_MaxAttempts" Type="InArgument(x:Int32)" />
+    <x:Property Name="out_ReportPath" Type="OutArgument(x:String)" />
+    <x:Property Name="out_BlastScore" Type="OutArgument(x:Int32)" />
+  </x:Members>
+  <sap2010:WorkflowViewState.IdRef>ProdWatch.Main</sap2010:WorkflowViewState.IdRef>
+  <TextExpression.NamespacesForImplementation>
+    <sco:Collection x:TypeArguments="x:String">
+      <x:String>System.Activities</x:String>
+      <x:String>System.Activities.Statements</x:String>
+      <x:String>System.Activities.Expressions</x:String>
+      <x:String>System.Activities.Validation</x:String>
+      <x:String>System.Activities.XamlIntegration</x:String>
+      <x:String>Microsoft.VisualBasic</x:String>
+      <x:String>Microsoft.VisualBasic.Activities</x:String>
+      <x:String>System</x:String>
+      <x:String>System.Collections</x:String>
+      <x:String>System.Collections.Generic</x:String>
+      <x:String>System.Data</x:String>
+      <x:String>System.Diagnostics</x:String>
+      <x:String>System.Drawing</x:String>
+      <x:String>System.IO</x:String>
+      <x:String>System.Linq</x:String>
+      <x:String>System.Net.Mail</x:String>
+      <x:String>System.Xml</x:String>
+      <x:String>System.Xml.Linq</x:String>
+      <x:String>UiPath.Core</x:String>
+      <x:String>UiPath.Core.Activities</x:String>
+    </sco:Collection>
+  </TextExpression.NamespacesForImplementation>
+  <TextExpression.ReferencesForImplementation>
+    <sco:Collection x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Activities</AssemblyReference>
+      <AssemblyReference>Microsoft.VisualBasic</AssemblyReference>
+      <AssemblyReference>mscorlib</AssemblyReference>
+      <AssemblyReference>System</AssemblyReference>
+      <AssemblyReference>System.Core</AssemblyReference>
+      <AssemblyReference>System.Data</AssemblyReference>
+      <AssemblyReference>System.Xml</AssemblyReference>
+      <AssemblyReference>System.Xml.Linq</AssemblyReference>
+      <AssemblyReference>PresentationFramework</AssemblyReference>
+      <AssemblyReference>WindowsBase</AssemblyReference>
+      <AssemblyReference>PresentationCore</AssemblyReference>
+      <AssemblyReference>System.Xaml</AssemblyReference>
+      <AssemblyReference>UiPath.System.Activities</AssemblyReference>
+      <AssemblyReference>UiPath.UIAutomation.Activities</AssemblyReference>
+    </sco:Collection>
+  </TextExpression.ReferencesForImplementation>
+
+  <Sequence DisplayName="ProdWatch Agent" sap2010:WorkflowViewState.IdRef="Sequence_Root">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="x:String" Name="projectDir" />
+      <Variable x:TypeArguments="x:String" Name="scriptPath" />
+      <Variable x:TypeArguments="x:String" Name="baselinePath" />
+      <Variable x:TypeArguments="x:String" Name="baselineJson" Default="[&quot;&quot;]" />
+      <Variable x:TypeArguments="x:String" Name="templateHtml" />
+      <Variable x:TypeArguments="x:String" Name="aiHtml" />
+      <Variable x:TypeArguments="x:String" Name="resultRaw" Default="[&quot;&quot;]" />
+      <Variable x:TypeArguments="s:String[]" Name="parts" />
+      <Variable x:TypeArguments="x:Boolean" Name="criticalFailure" Default="[False]" />
+      <Variable x:TypeArguments="x:Int32" Name="blastScore" Default="[0]" />
+      <Variable x:TypeArguments="x:String" Name="verdict" Default="[&quot;&quot;]" />
+      <Variable x:TypeArguments="x:String" Name="deterministicHtml" Default="[&quot;&quot;]" />
+      <Variable x:TypeArguments="x:String" Name="aiPromptPayload" Default="[&quot;&quot;]" />
+      <Variable x:TypeArguments="x:String" Name="newBaseline" Default="[&quot;{}&quot;]" />
+      <Variable x:TypeArguments="x:String" Name="verdictClass" Default="[&quot;bad&quot;]" />
+      <Variable x:TypeArguments="x:String" Name="finalHtml" />
+      <Variable x:TypeArguments="x:String" Name="reportPath" />
+      <Variable x:TypeArguments="x:String" Name="timestamp" />
+      <Variable x:TypeArguments="x:Int32" Name="attempt" Default="[0]" />
+      <Variable x:TypeArguments="x:Boolean" Name="keepGoing" Default="[True]" />
+      <Variable x:TypeArguments="x:String" Name="ensureDir" />
+    </Sequence.Variables>
+
+    <!-- 1. Resolve paths relative to the project folder -->
+    <ui:LogMessage DisplayName="Log: start" Level="[UiPath.Core.Activities.LogLevel.Info]" Message="[&quot;ProdWatch starting for URL: &quot; &amp; in_TargetUrl]" />
+    <Assign DisplayName="Set projectDir">
+      <Assign.To><OutArgument x:TypeArguments="x:String">[projectDir]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="x:String">[Directory.GetCurrentDirectory()]</InArgument></Assign.Value>
+    </Assign>
+    <Assign DisplayName="Set scriptPath">
+      <Assign.To><OutArgument x:TypeArguments="x:String">[scriptPath]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="x:String">[Path.Combine(projectDir, "Scripts", "collector.js")]</InArgument></Assign.Value>
+    </Assign>
+    <Assign DisplayName="Set baselinePath">
+      <Assign.To><OutArgument x:TypeArguments="x:String">[baselinePath]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="x:String">[Path.Combine(projectDir, "Data", "baseline.json")]</InArgument></Assign.Value>
+    </Assign>
+    <Assign DisplayName="Ensure Output folder">
+      <Assign.To><OutArgument x:TypeArguments="x:String">[ensureDir]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="x:String">[Directory.CreateDirectory(Path.Combine(projectDir, "Output")).FullName]</InArgument></Assign.Value>
+    </Assign>
+    <Assign DisplayName="Ensure Data folder">
+      <Assign.To><OutArgument x:TypeArguments="x:String">[ensureDir]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="x:String">[Directory.CreateDirectory(Path.Combine(projectDir, "Data")).FullName]</InArgument></Assign.Value>
+    </Assign>
+
+    <!-- 2. Load the report template and the AI placeholder fragment -->
+    <ui:ReadTextFile DisplayName="Read report template" FileName="[Path.Combine(projectDir, &quot;Templates&quot;, &quot;report.html&quot;)]" Content="[templateHtml]" />
+    <ui:ReadTextFile DisplayName="Read AI placeholder" FileName="[Path.Combine(projectDir, &quot;Templates&quot;, &quot;ai_placeholder.html&quot;)]" Content="[aiHtml]" />
+
+    <!-- 3. Load the prior baseline if one exists -->
+    <If Condition="[File.Exists(baselinePath)]" DisplayName="If baseline exists">
+      <If.Then>
+        <ui:ReadTextFile DisplayName="Read baseline" FileName="[baselinePath]" Content="[baselineJson]" />
+      </If.Then>
+    </If>
+
+    <!-- 4. Agentic capture loop: re-run on confirmed critical failure -->
+    <While Condition="[keepGoing]" DisplayName="Agentic capture + re-check">
+      <Sequence DisplayName="Capture attempt">
+        <ui:OpenBrowser BrowserType="Chrome" Url="[in_TargetUrl]" DisplayName="Open Browser (Chrome)">
+          <ui:OpenBrowser.Body>
+            <ActivityAction x:TypeArguments="ui:Browser">
+              <ActivityAction.Argument>
+                <DelegateInArgument x:TypeArguments="ui:Browser" Name="browser" />
+              </ActivityAction.Argument>
+              <Sequence DisplayName="In page">
+                <Delay DisplayName="Let async settle" Duration="[TimeSpan.FromSeconds(3)]" />
+                <!-- On first open in Studio: indicate the page BODY as this activity's target if prompted. -->
+                <ui:InjectJsScript DisplayName="Inject collector.js"
+                  ScriptName="[scriptPath]"
+                  ScriptInput="[baselineJson]"
+                  ScriptOutput="[resultRaw]"
+                  TimeoutMS="30000" />
+              </Sequence>
+            </ActivityAction>
+          </ui:OpenBrowser.Body>
+        </ui:OpenBrowser>
+
+        <!-- Parse the delimited result with a plain String.Split (no JSON package needed) -->
+        <Assign DisplayName="Split result">
+          <Assign.To><OutArgument x:TypeArguments="s:String[]">[parts]</OutArgument></Assign.To>
+          <Assign.Value><InArgument x:TypeArguments="s:String[]">[resultRaw.Split(New String(){"~|PRODWATCH|~"}, StringSplitOptions.None)]</InArgument></Assign.Value>
+        </Assign>
+        <If Condition="[parts.Length &gt;= 7]" DisplayName="If result well-formed">
+          <If.Then>
+            <Sequence DisplayName="Read fields">
+              <Assign DisplayName="criticalFailure">
+                <Assign.To><OutArgument x:TypeArguments="x:Boolean">[criticalFailure]</OutArgument></Assign.To>
+                <Assign.Value><InArgument x:TypeArguments="x:Boolean">[parts(0) = "true"]</InArgument></Assign.Value>
+              </Assign>
+              <Assign DisplayName="blastScore">
+                <Assign.To><OutArgument x:TypeArguments="x:Int32">[blastScore]</OutArgument></Assign.To>
+                <Assign.Value><InArgument x:TypeArguments="x:Int32">[CInt(parts(1))]</InArgument></Assign.Value>
+              </Assign>
+              <Assign DisplayName="verdict">
+                <Assign.To><OutArgument x:TypeArguments="x:String">[verdict]</OutArgument></Assign.To>
+                <Assign.Value><InArgument x:TypeArguments="x:String">[parts(2)]</InArgument></Assign.Value>
+              </Assign>
+              <Assign DisplayName="deterministicHtml">
+                <Assign.To><OutArgument x:TypeArguments="x:String">[deterministicHtml]</OutArgument></Assign.To>
+                <Assign.Value><InArgument x:TypeArguments="x:String">[parts(3)]</InArgument></Assign.Value>
+              </Assign>
+              <Assign DisplayName="aiPromptPayload">
+                <Assign.To><OutArgument x:TypeArguments="x:String">[aiPromptPayload]</OutArgument></Assign.To>
+                <Assign.Value><InArgument x:TypeArguments="x:String">[parts(4)]</InArgument></Assign.Value>
+              </Assign>
+              <Assign DisplayName="newBaseline">
+                <Assign.To><OutArgument x:TypeArguments="x:String">[newBaseline]</OutArgument></Assign.To>
+                <Assign.Value><InArgument x:TypeArguments="x:String">[parts(5)]</InArgument></Assign.Value>
+              </Assign>
+            </Sequence>
+          </If.Then>
+        </If>
+
+        <Assign DisplayName="attempt++">
+          <Assign.To><OutArgument x:TypeArguments="x:Int32">[attempt]</OutArgument></Assign.To>
+          <Assign.Value><InArgument x:TypeArguments="x:Int32">[attempt + 1]</InArgument></Assign.Value>
+        </Assign>
+        <ui:LogMessage DisplayName="Log: attempt result" Level="[UiPath.Core.Activities.LogLevel.Info]" Message="[&quot;Attempt &quot; &amp; attempt.ToString() &amp; &quot;: Blast &quot; &amp; blastScore.ToString() &amp; &quot; (&quot; &amp; verdict &amp; &quot;), critical=&quot; &amp; criticalFailure.ToString()]" />
+        <Assign DisplayName="Decide re-check">
+          <Assign.To><OutArgument x:TypeArguments="x:Boolean">[keepGoing]</OutArgument></Assign.To>
+          <Assign.Value><InArgument x:TypeArguments="x:Boolean">[criticalFailure AndAlso attempt &lt; in_MaxAttempts]</InArgument></Assign.Value>
+        </Assign>
+      </Sequence>
+    </While>
+
+    <!-- 5. AI Dev Prescription (placeholder by default; see README to wire GenAI here) -->
+    <Sequence DisplayName="AI Dev Prescription">
+      <!-- To enable: drag a GenAI "Content Generation" activity here, feed it aiPromptPayload
+           + Scripts/ai_system_prompt.txt, and Assign its output to aiHtml (replacing the
+           placeholder read at the top). The report still generates without this. -->
+      <Assign DisplayName="Save AI prompt for reuse">
+        <Assign.To><OutArgument x:TypeArguments="x:String">[ensureDir]</OutArgument></Assign.To>
+        <Assign.Value><InArgument x:TypeArguments="x:String">[aiPromptPayload]</InArgument></Assign.Value>
+      </Assign>
+      <ui:WriteTextFile DisplayName="Write ai_prompt_latest.json" FileName="[Path.Combine(projectDir, &quot;Output&quot;, &quot;ai_prompt_latest.json&quot;)]" Text="[aiPromptPayload]" />
+    </Sequence>
+
+    <!-- 6. Assemble the report -->
+    <Assign DisplayName="verdictClass">
+      <Assign.To><OutArgument x:TypeArguments="x:String">[verdictClass]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="x:String">[If(blastScore &gt;= 70, "good", If(blastScore &gt;= 50, "warn", "bad"))]</InArgument></Assign.Value>
+    </Assign>
+    <Assign DisplayName="timestamp">
+      <Assign.To><OutArgument x:TypeArguments="x:String">[timestamp]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="x:String">[Now.ToString("yyyyMMdd_HHmmss")]</InArgument></Assign.Value>
+    </Assign>
+    <Assign DisplayName="Build finalHtml">
+      <Assign.To><OutArgument x:TypeArguments="x:String">[finalHtml]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="x:String">[templateHtml.Replace("{{URL}}", in_TargetUrl).Replace("{{GENERATED_AT}}", Now.ToString("yyyy-MM-dd HH:mm:ss")).Replace("{{BLAST_SCORE}}", blastScore.ToString()).Replace("{{VERDICT}}", verdict).Replace("{{VERDICT_CLASS}}", verdictClass).Replace("{{DETERMINISTIC}}", deterministicHtml).Replace("{{AI}}", aiHtml).Replace("{{COLLECTOR_VERSION}}", "1.0.0")]</InArgument></Assign.Value>
+    </Assign>
+    <Assign DisplayName="reportPath">
+      <Assign.To><OutArgument x:TypeArguments="x:String">[reportPath]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="x:String">[Path.Combine(projectDir, "Output", "report_" &amp; timestamp &amp; ".html")]</InArgument></Assign.Value>
+    </Assign>
+
+    <!-- 7. Write report + persist new baseline -->
+    <ui:WriteTextFile DisplayName="Write report" FileName="[reportPath]" Text="[finalHtml]" />
+    <ui:WriteTextFile DisplayName="Persist baseline" FileName="[baselinePath]" Text="[newBaseline]" />
+
+    <!-- 8. Outputs -->
+    <Assign DisplayName="out_ReportPath">
+      <Assign.To><OutArgument x:TypeArguments="x:String">[out_ReportPath]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="x:String">[reportPath]</InArgument></Assign.Value>
+    </Assign>
+    <Assign DisplayName="out_BlastScore">
+      <Assign.To><OutArgument x:TypeArguments="x:Int32">[out_BlastScore]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="x:Int32">[blastScore]</InArgument></Assign.Value>
+    </Assign>
+    <ui:LogMessage DisplayName="Log: done" Level="[UiPath.Core.Activities.LogLevel.Info]" Message="[&quot;ProdWatch complete. Blast Score &quot; &amp; blastScore.ToString() &amp; &quot; (&quot; &amp; verdict &amp; &quot;). Report: &quot; &amp; reportPath]" />
+  </Sequence>
+</Activity>

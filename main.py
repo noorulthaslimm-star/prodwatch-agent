@@ -33,6 +33,7 @@ from prodwatch.measure import measure_page
 from prodwatch.scoring import score, apply_quality
 from prodwatch.quality import assess as assess_quality
 from prodwatch.issues import build_issues, merge_llm_prose
+from prodwatch.summary import build_summary_blocks, word_count
 from prodwatch.report import render_report
 from prodwatch.prompts import TRIAGE_SYSTEM, QUALITY_AUDIT_SYSTEM, PRESCRIBE_SYSTEM
 
@@ -79,13 +80,13 @@ class State(BaseModel):
 
 
 # ---------- LLM (UiPath LLM Gateway, no separate key) ---------------------
-def _get_llm(temperature: float = 0.2):
+def _get_llm(temperature: float = 0.2, max_tokens: int = 4096):
     # UiPathChat is the NORMALIZED gateway client — the gateway performs the vendor call
     # server-side, so Claude ids (e.g. "anthropic.claude-sonnet-4-6") work WITHOUT any
     # local provider extra. (The PASSTHROUGH/Bedrock clients need extras that aren't
     # installed.) max_tokens is raised so the structured issues JSON isn't truncated.
     from uipath_langchain.chat import UiPathChat
-    return UiPathChat(model=_MODEL, temperature=temperature, max_tokens=4096)
+    return UiPathChat(model=_MODEL, temperature=temperature, max_tokens=max_tokens)
 
 
 # ---------- baseline persistence (best-effort; cloud-safe) ----------------
@@ -280,30 +281,33 @@ def prescribe_node(state: State) -> dict:
     quality = state.quality or {}
     all_issues = build_issues(scores, quality.get("findings"))
     shown = all_issues[:12]
+    # Deterministic floor — a full multi-section briefing built from the scored data.
+    det_summary = build_summary_blocks(scores, quality, shown)
     summary, reco = "", ""
     try:
         payload = json.dumps({
             "url": scores.get("url"),
             "forensics": scores.get("forensics"),
             "blast": scores.get("blast"),
+            "summary": scores.get("summary"),
+            "resources": _worst(scores, ("Dead", "Toxic", "Sluggish")),
             "quality": {"score": quality.get("score"), "rating": quality.get("rating"),
                         "summary": quality.get("llm_summary")},
             "issues": [{k: it.get(k) for k in
                         ("id", "type", "severity", "priority", "labels", "affected", "evidence")}
                        for it in shown],
         }, default=str)
-        resp = _get_llm(0.3).invoke([SystemMessage(PRESCRIBE_SYSTEM), HumanMessage(payload)])
+        resp = _get_llm(0.3, max_tokens=6000).invoke(
+            [SystemMessage(PRESCRIBE_SYSTEM), HumanMessage(payload)])
         obj = _parse_json(getattr(resp, "content", str(resp))) or {}
-        summary = str(obj.get("executive_summary", "")).strip()[:600]
+        summary = str(obj.get("executive_summary", "")).strip()[:6000]
         reco = str(obj.get("release_recommendation", "")).strip()[:300]
         merge_llm_prose(shown, obj.get("issues"))
     except Exception:
-        pass  # fall through to deterministic fallback below; templated issue prose stays
-    if not summary:
-        b = scores.get("blast", {})
-        summary = (f'{b.get("verdict", "")} — blast {b.get("score", 0)}/100 '
-                   f'(performance {scores.get("forensics", {}).get("performance_score", 0)}, '
-                   f'quality {quality.get("score", "?")}). {len(shown)} issue(s) to file.')
+        pass  # fall through to the deterministic floor; templated issue prose stays
+    # Use the LLM briefing only when it is substantial; otherwise the deterministic floor.
+    if word_count(summary) < 150:
+        summary = det_summary
     if not reco:
         v = scores.get("blast", {}).get("verdict", "")
         reco = "GO — safe to deploy." if v == "Safe to deploy" else f"NO-GO — {v}."

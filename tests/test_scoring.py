@@ -144,5 +144,23 @@ check(all(s in html for s in ["Live Experience Forensics", "Toxicity", "Deployme
 check("badge-dead" in html, "dead badge rendered")
 check("issues-grid" in html, "JIRA issues grid rendered")
 
+print("\n[build_summary_blocks]")
+from prodwatch.summary import build_summary_blocks, word_count   # noqa: E402
+_iss = build_issues(st)   # fresh issues — `iss` was mutated by merge_llm_prose above
+_q = {"score": 40, "rating": "Poor", "hygiene_score": 55, "llm_score": 25,
+      "llm_summary": "Markup is dated and missing modern basics.", "findings": []}
+blocks = build_summary_blocks(st, _q, _iss)   # st = score(TOXIC)
+_lines = blocks.splitlines()
+check(_lines[0].strip() != "" and not _lines[0].startswith(("##", "-")),
+      "summary starts with a headline line")
+check("## Overview" in blocks, "summary has Overview section")
+check("## Performance" in blocks, "summary has Performance section")
+check("## Resource Health" in blocks, "summary has Resource Health section")
+check("## Key Issues" in blocks, "summary has Key Issues section")
+check("## Business Impact" in blocks, "summary has Business Impact section (elevated load)")
+check("## Bottom Line" in blocks, "summary has Bottom Line section")
+check(any(line.startswith("- ") for line in _lines), "summary uses '- ' bullets")
+check(word_count(blocks) >= 120, f"summary is a full briefing ({word_count(blocks)} words)")
+
 print("\n" + ("ALL TESTS PASSED" if fails == 0 else f"{fails} TEST(S) FAILED"))
 sys.exit(0 if fails == 0 else 1)

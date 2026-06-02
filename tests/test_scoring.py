@@ -68,6 +68,29 @@ check(st["forensics"]["performance_score"] < 50, f"perf poor ({st['forensics']['
 check(st["critical"] is True, "critical")
 check(st["resources"][0]["toxicity"] in ("Dead", "Toxic"), "worst sorted first")
 
+print("\n[score: strict verdict gating]")
+# TOXIC has a Dead resource -> must be 'Do not release' no matter how good the numbers are.
+check(st["blast"]["verdict"] == "Do not release", f"dead -> Do not release ({st['blast']['verdict']})")
+check(st["blast"].get("gated_by") == "dead", "gated_by dead")
+# The thebiguglywebsite.com scenario: fast + lightweight, but ONE Toxic resource.
+# Raw numbers land in the Safe band; gating must drop it out of 'Safe to deploy'.
+TOXIC_ONLY = {
+    "ok": True, "url": "https://ugly", "ttfb_ms": 120, "doc_load_ms": 900,
+    "total_bytes": 60_000, "js_bytes": 0, "request_count": 3,
+    "resources": [
+        {"url": "https://ugly/a.js", "type": "script", "status": 200, "ms": 120, "bytes": 9_000},
+        {"url": "https://ugly/slow", "type": "xhr", "status": 200, "ms": 1700, "bytes": 4_000},  # Toxic (>1500ms)
+    ],
+}
+sg = score(TOXIC_ONLY)
+check(sg["forensics"]["performance_score"] >= 80, f"perf still high ({sg['forensics']['performance_score']})")
+check(sg["summary"]["toxic"] == 1 and sg["summary"]["dead"] == 0, "one toxic, no dead")
+check(sg["blast"]["raw_score"] >= 70, f"raw score was Safe-band pre-gating ({sg['blast']['raw_score']})")
+check(sg["blast"]["verdict"] != "Safe to deploy", f"toxic must NOT be Safe ({sg['blast']['verdict']})")
+check(sg["blast"]["verdict"] == "Caution", f"toxic -> Caution ({sg['blast']['verdict']})")
+check(sg["blast"].get("gated_by") == "toxic", "gated_by toxic")
+check(sg["critical"] is True, "critical")
+
 print("\n[score: toxic vs baseline -> regression]")
 sb = score(TOXIC, baseline={"load_ms": 1850, "total_bytes": 1_310_720, "fail_rate": 0.0})
 check(sb["blast"]["has_baseline"] is True, "baseline detected")
@@ -75,11 +98,51 @@ check(sb["blast"]["deltas"]["load_pct"] > 100, f"load regression ({sb['blast']['
 check(sb["blast"]["score"] < 70, f"blast below safe ({sb['blast']['score']})")
 check(sb["blast"]["verdict"] in ("Caution", "Do not release"), f"verdict ({sb['blast']['verdict']})")
 
+print("\n[quality hygiene]")
+from prodwatch.quality import hygiene, extract_signals   # noqa: E402
+BARE = {"final_url": "http://x", "headers": {}, "html_excerpt": "<html><body>hi</body></html>"}
+hb = hygiene(extract_signals(BARE))
+check(hb["score"] < 50, f"bare page is Poor ({hb['score']})")
+check(len(hb["findings"]) >= 5, f"bare page raises findings ({len(hb['findings'])})")
+check(any("https" in f["cause"] for f in hb["findings"]), "flags non-HTTPS as a finding")
+CLEAN = {"final_url": "https://x",
+         "html_excerpt": ('<!doctype html><html lang="en"><head><meta charset="utf-8"><title>T</title>'
+                          '<meta name="viewport" content="width=device-width">'
+                          '<meta name="description" content="d"></head><body><h1>H</h1></body></html>'),
+         "headers": {"content-security-policy": "x", "strict-transport-security": "x",
+                     "x-content-type-options": "nosniff", "x-frame-options": "SAMEORIGIN",
+                     "content-encoding": "gzip", "cache-control": "max-age=60"}}
+hc = hygiene(extract_signals(CLEAN))
+check(hc["score"] >= 90, f"clean page scores high ({hc['score']})")
+
+print("\n[apply_quality blend]")
+from prodwatch.scoring import apply_quality   # noqa: E402
+# A fast/light page (HEALTHY) with a Poor quality score must drop out of "Safe to deploy".
+sq = apply_quality(score(HEALTHY), quality_score=35)
+check(sq["blast"]["verdict"] != "Safe to deploy", f"poor quality blocks Safe ({sq['blast']['verdict']})")
+check(sq["blast"]["gated_by"] == "quality", "gated_by quality")
+check(sq["blast"]["technical_score"] >= 70, "technical score preserved")
+check(sq["critical"] is True, "poor quality -> critical")
+
+print("\n[build_issues + merge_llm_prose]")
+from prodwatch.issues import build_issues, merge_llm_prose   # noqa: E402
+iss = build_issues(st)   # st = score(TOXIC): 1 Dead + 2 Toxic + slow-page
+check(len(iss) >= 3, f"issues built ({len(iss)})")
+check(any(i["type"] == "Bug" and i["severity"] == "Critical" for i in iss), "a Critical Bug (Dead) present")
+check(all(("id" in i and "priority" in i and "affected" in i) for i in iss), "issues carry id/priority/affected")
+check(iss[0]["severity"] == "Critical", "sorted worst-first")
+merge_llm_prose(iss, [{"id": iss[0]["id"], "title": "LLM TITLE"}, {"id": "PW-999", "title": "x"}])
+check(iss[0]["title"] == "LLM TITLE", "LLM prose merged by id (unknown id ignored)")
+
 print("\n[render_report]")
-html = render_report(st, "<h3>Executive Summary</h3><p>Sample.</p>", "https://y", "2026-06-02 10:00:00")
+html = render_report(st, iss, "Sample executive summary.", "NO-GO — Do not release.",
+                     "https://y", "2026-06-02 10:00:00",
+                     quality={"score": 40, "rating": "Poor"}, issues_total=len(iss))
 check("{{" not in html, "no leftover tokens")
-check(all(s in html for s in ["① Live", "② API", "③ Deployment", "④ Dev Prescription"]), "all 4 sections present")
+check(all(s in html for s in ["Live Experience Forensics", "Toxicity", "Deployment Blast Score",
+                              "Executive Summary", "JIRA-Ready Issues"]), "all 5 sections present")
 check("badge-dead" in html, "dead badge rendered")
+check("issues-grid" in html, "JIRA issues grid rendered")
 
 print("\n" + ("ALL TESTS PASSED" if fails == 0 else f"{fails} TEST(S) FAILED"))
 sys.exit(0 if fails == 0 else 1)

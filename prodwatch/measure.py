@@ -27,6 +27,12 @@ _SRC_ATTR_RE = re.compile(r"""\bsrc\s*=\s*["']([^"']+)["']""", re.I)
 _HREF_ATTR_RE = re.compile(r"""\bhref\s*=\s*["']([^"']+)["']""", re.I)
 _API_HINT_RE = re.compile(r"""["'](https?://[^"'\s]+?/(?:api|v\d+|graphql|rest|gql)[^"'\s]*)["']""", re.I)
 _IMG_EXT = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico", ".avif")
+# Headers that feed the deterministic quality/security hygiene checks (see quality.py).
+_KEEP_HEADERS = (
+    "content-security-policy", "strict-transport-security", "x-frame-options",
+    "x-content-type-options", "referrer-policy", "content-encoding", "cache-control",
+)
+_HTML_EXCERPT_LIMIT = 16000  # enough for <head> + page structure; bounds LLM payload
 
 
 def _extract_resource_urls(doc: str) -> list[str]:
@@ -87,10 +93,12 @@ def measure_page(url: str, max_resources: int = 15, timeout: float = 12.0) -> di
         doc_load_ms = round((time.time() - t0) * 1000)
         final_url = r.url
         status = r.status_code
+        headers = {k.lower(): v for k, v in r.headers.items() if k.lower() in _KEEP_HEADERS}
     except Exception as e:
         return {"url": url, "ok": False, "error": str(e)[:200],
                 "resources": [], "request_count": 0, "total_bytes": 0, "js_bytes": 0,
-                "ttfb_ms": 0, "doc_load_ms": round((time.time() - t0) * 1000), "doc_bytes": 0}
+                "ttfb_ms": 0, "doc_load_ms": round((time.time() - t0) * 1000), "doc_bytes": 0,
+                "headers": {}, "html_excerpt": ""}
 
     # Extract candidate resource URLs from the HTML.
     found = _extract_resource_urls(doc)
@@ -131,4 +139,6 @@ def measure_page(url: str, max_resources: int = 15, timeout: float = 12.0) -> di
         "total_bytes": total_bytes,
         "js_bytes": js_bytes,
         "request_count": 1 + len(probed),
+        "headers": headers,
+        "html_excerpt": doc[:_HTML_EXCERPT_LIMIT],
     }

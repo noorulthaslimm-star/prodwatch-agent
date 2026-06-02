@@ -11,12 +11,15 @@ carries everything needed to create a JIRA ticket by hand, and **make the whole 
 more visually polished** in the same pass.
 
 ### In scope
-- New report section **⑤ "Issues to File"** — a grid of structured, JIRA-shaped issues.
-- Each issue: **title, severity, description, type (Bug/Improvement), suggested fix,
-  affected resource + evidence, labels, priority (P1/P2/P3)**.
-- **Hybrid generation:** deterministic code decides *which* issues exist and their
-  severity/type/priority/labels/evidence; one LLM call writes each issue's
-  title/description/suggested-fix; deterministic templates are the fallback.
+- New report section **⑤ "JIRA-Ready Issues"** — a grid of structured issues framed in
+  JIRA's own vocabulary so each row drops straight into a ticket.
+- Each issue maps to JIRA fields: **Summary** (title), **Issue Type** (Bug / Improvement),
+  **Priority** (P1/P2/P3), **Severity**, **Labels**, **Description**, **Suggested fix**,
+  and **Affected resource + evidence**.
+- **Hybrid generation, Claude via the UiPath LLM Gateway:** deterministic code decides
+  *which* issues exist and their severity/type/priority/labels/evidence; one LLM call
+  (**`anthropic.claude-sonnet-4-6`**) writes each issue's title/description/suggested-fix;
+  deterministic templates are the fallback.
 - **Consolidate ④:** ④ becomes *Executive Summary + Release Decision* only; ⑤ carries
   per-issue detail (removes the old P1/P2/P3 fix-card redundancy).
 - A visual refresh of the report (typography, spacing, hero, cards, badges, the grid).
@@ -33,6 +36,14 @@ more visually polished** in the same pass.
 3. Delivery: grid in the HTML report only.
 4. Generation: hybrid (deterministic structure + LLM prose + deterministic fallback).
 5. ④ consolidated (my call, to keep the visual result clean and non-redundant).
+6. **Explicit JIRA framing** — section titled "JIRA-Ready Issues", JIRA field labels
+   (Summary / Issue Type / Priority / Labels / Description) and issue types.
+7. **LLM model upgraded to Claude Sonnet 4.6**, agent-wide (triage + prescribe/issues),
+   via `UiPathChat(model="anthropic.claude-sonnet-4-6")` — UiPath LLM Gateway, **no API
+   key**, replacing `gpt-4o-mini`. The `PRODWATCH_MODEL` env override stays; only the
+   baked-in default in `main.py` changes (robust for cloud, where `.env` may not
+   propagate). Opus 4.7 (`anthropic.claude-opus-4-7`) is the swap-in if max quality is
+   wanted.
 
 ## Architecture & components
 
@@ -149,9 +160,16 @@ assemble_node → render_report(..., issues, summary, recommendation)
 
 ## Files touched
 - `prodwatch/issues.py` (new)
-- `prodwatch/prompts.py` (rewrite prescribe prompt → structured JSON)
+- `prodwatch/prompts.py` (rewrite prescribe prompt → structured JSON; JIRA wording)
 - `prodwatch/report.py` (⑤ builder, ④ builder, render signature)
-- `main.py` (`prescribe_node` structured flow + fallback; pass issues to render)
+- `main.py` (`prescribe_node` structured flow + fallback; pass issues to render;
+  switch `_MODEL` default to `anthropic.claude-sonnet-4-6`)
 - `Templates/report.html` (visual overhaul + `{{ISSUES}}` token)
 - `tests/test_scoring.py` or new `tests/test_issues.py` (issue tests)
 - `docs/SCORING.md` optional note that issues derive from the same thresholds
+
+## Verification note (model)
+`anthropic.claude-sonnet-4-6` was confirmed available on the tenant via `uipath list-models`.
+Because it runs through the UiPath LLM Gateway, no Anthropic key is required; existing
+graceful fallbacks already cover any LLM error, so a model that a tenant doesn't expose
+would degrade to the deterministic templates rather than crash.

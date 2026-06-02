@@ -32,6 +32,10 @@ MAX_LOAD_PENALTY = 40
 MAX_PAYLOAD_PENALTY = 25
 MAX_APIFAIL_PENALTY = 35
 
+# Site-quality (hygiene + LLM auditor) blended into the deployment blast.
+QUALITY_BLEND_WEIGHT = 0.45     # how much site-quality pulls the headline number
+QUALITY_POOR_THRESHOLD = 50     # quality below this caps the verdict out of "Safe to deploy"
+
 _RANK = {"Dead": 0, "Toxic": 1, "Sluggish": 2, "Healthy": 3}
 
 
@@ -156,6 +160,21 @@ def score(metrics: dict, baseline: dict | None = None) -> dict:
     else:
         blast["score"] = int(_clamp(round(0.6 * perf_score + 0.4 * summary["health_score"]), 0, 100))
 
+    # Strict gating: a Toxic or Dead resource is, by definition, actively degrading the
+    # experience, so it must pull the release out of the "Safe to deploy" band regardless
+    # of how good the raw timing/weight numbers look. A fast, lightweight page with a
+    # poisoned API is NOT safe to ship. Dead caps the score into "Do not release";
+    # Toxic caps it into "Caution". This keeps the headline number honest with `critical`.
+    blast["raw_score"] = blast["score"]
+    if summary["dead"] > 0:
+        blast["score"] = min(blast["score"], CAUTION_THRESHOLD - 1)
+        blast["gated_by"] = "dead"
+    elif summary["toxic"] > 0:
+        blast["score"] = min(blast["score"], SAFE_THRESHOLD - 1)
+        blast["gated_by"] = "toxic"
+    else:
+        blast["gated_by"] = None
+
     blast["verdict"] = ("Safe to deploy" if blast["score"] >= SAFE_THRESHOLD
                         else ("Caution" if blast["score"] >= CAUTION_THRESHOLD else "Do not release"))
     critical = blast["score"] < SAFE_THRESHOLD or summary["dead"] > 0 or summary["toxic"] > 0
@@ -185,3 +204,42 @@ def score(metrics: dict, baseline: dict | None = None) -> dict:
         "critical": critical,
         "new_baseline": new_baseline,
     }
+
+
+def apply_quality(scores: dict, quality_score: int) -> dict:
+    """Blend a 0-100 site-quality score (deterministic hygiene + LLM auditor) into the
+    deployment blast and re-derive the verdict.
+
+    The pre-quality technical blast stays visible as `blast.technical_score`. Strictness
+    rules: a **Poor** quality score (< QUALITY_POOR_THRESHOLD), any **Toxic** resource, or
+    any **Dead** resource all prevent a "Safe to deploy" verdict — a fast, lightweight page
+    that is low-quality or serving a poisoned API is not safe to ship. Mutates and returns
+    `scores`. Safe to call with a missing/failed quality score (pass the hygiene floor)."""
+    if not scores.get("ok"):
+        return scores
+    blast = scores.get("blast", {})
+    summary = scores.get("summary", {})
+    technical = int(blast.get("raw_score", blast.get("score", 0)))
+    q = int(_clamp(round(quality_score), 0, 100))
+    overall = int(_clamp(round((1 - QUALITY_BLEND_WEIGHT) * technical + QUALITY_BLEND_WEIGHT * q), 0, 100))
+
+    gated = None
+    if q < QUALITY_POOR_THRESHOLD:
+        overall = min(overall, SAFE_THRESHOLD - 1)
+        gated = "quality"
+    if summary.get("dead", 0) > 0:
+        overall = min(overall, CAUTION_THRESHOLD - 1)
+        gated = "dead"
+    elif summary.get("toxic", 0) > 0:
+        overall = min(overall, SAFE_THRESHOLD - 1)
+        gated = gated or "toxic"
+
+    blast["technical_score"] = technical
+    blast["quality_score"] = q
+    blast["score"] = overall
+    blast["gated_by"] = gated
+    blast["verdict"] = ("Safe to deploy" if overall >= SAFE_THRESHOLD
+                        else ("Caution" if overall >= CAUTION_THRESHOLD else "Do not release"))
+    scores["critical"] = (overall < SAFE_THRESHOLD or summary.get("dead", 0) > 0
+                          or summary.get("toxic", 0) > 0)
+    return scores

@@ -5,7 +5,7 @@
   },
   "packOptions": {
     "fileExtensionsIncluded": [],
-    "filesIncluded": [],
+    "filesIncluded": ["Templates/report.html"],
     "filesExcluded": [],
     "directoriesExcluded": [],
     "includeUvLock": true

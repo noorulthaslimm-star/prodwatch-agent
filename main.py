@@ -30,12 +30,14 @@ from langgraph.graph import START, END, StateGraph
 from langchain_core.messages import SystemMessage, HumanMessage
 
 from prodwatch.measure import measure_page
-from prodwatch.scoring import score
+from prodwatch.scoring import score, apply_quality
+from prodwatch.quality import assess as assess_quality
+from prodwatch.issues import build_issues, merge_llm_prose
 from prodwatch.report import render_report
-from prodwatch.prompts import TRIAGE_SYSTEM, PRESCRIBE_SYSTEM
+from prodwatch.prompts import TRIAGE_SYSTEM, QUALITY_AUDIT_SYSTEM, PRESCRIBE_SYSTEM
 
 _ROOT = os.path.dirname(os.path.abspath(__file__))
-_MODEL = os.environ.get("PRODWATCH_MODEL", "gpt-4o-mini-2024-07-18")
+_MODEL = os.environ.get("PRODWATCH_MODEL", "anthropic.claude-sonnet-4-6")
 
 
 # ---------- I/O contract (UiPath introspects these) -----------------------
@@ -60,9 +62,12 @@ class State(BaseModel):
     attempts: int = 0
     metrics: Optional[dict] = None
     scores: Optional[dict] = None
+    quality: Optional[dict] = None
+    issues: list = []
+    issues_total: int = 0
     decision: str = "PROCEED"
     decision_reason: str = ""
-    ai_html: str = ""
+    release_recommendation: str = ""
     # mirrored outputs
     blast_score: int = 0
     verdict: str = ""
@@ -75,8 +80,12 @@ class State(BaseModel):
 
 # ---------- LLM (UiPath LLM Gateway, no separate key) ---------------------
 def _get_llm(temperature: float = 0.2):
+    # UiPathChat is the NORMALIZED gateway client — the gateway performs the vendor call
+    # server-side, so Claude ids (e.g. "anthropic.claude-sonnet-4-6") work WITHOUT any
+    # local provider extra. (The PASSTHROUGH/Bedrock clients need extras that aren't
+    # installed.) max_tokens is raised so the structured issues JSON isn't truncated.
     from uipath_langchain.chat import UiPathChat
-    return UiPathChat(model=_MODEL, temperature=temperature)
+    return UiPathChat(model=_MODEL, temperature=temperature, max_tokens=4096)
 
 
 # ---------- baseline persistence (best-effort; cloud-safe) ----------------
@@ -109,6 +118,35 @@ def _save_baseline(url: str, new_baseline):
         pass
 
 
+def _upload_report_attachment(html: str, stamp: str):
+    """Best-effort: attach the rendered report to the current job so it can be
+    downloaded from Orchestrator / Studio Web. Returns (attachment_name, status).
+
+    Linking requires a real job (UIPATH_JOB_KEY in the execution context). A Studio
+    Web in-browser test run has no job, so the SDK falls back to temp storage and
+    produces NO downloadable attachment. The returned status makes that visible
+    instead of failing silently. Never blocks the run."""
+    if not html:
+        return None, "no report html"
+    job_key = os.environ.get("UIPATH_JOB_KEY")
+    name = "prodwatch_report_" + stamp + ".html"
+    try:
+        from uipath.platform import UiPath
+        UiPath().jobs.create_attachment(name=name, content=html)
+        if job_key:
+            status = "attached to job — see the job's Attachments: " + name
+            print("[prodwatch] " + status)
+            return name, status
+        status = ("no job context (UIPATH_JOB_KEY unset) — saved to temp storage, so "
+                  "no downloadable attachment. Run the agent as a job to get one.")
+        print("[prodwatch] " + status)
+        return None, status
+    except Exception as e:
+        status = "attachment upload failed: " + type(e).__name__ + ": " + str(e)[:180]
+        print("[prodwatch] " + status)
+        return None, status
+
+
 # ---------- helpers --------------------------------------------------------
 def _strip_fences(text: str) -> str:
     t = text.strip()
@@ -124,14 +162,19 @@ def _first_text(html_fragment: str) -> str:
     return re.sub(r"<[^>]+>", "", raw).strip()[:280]
 
 
-def _parse_decision(text: str):
+def _parse_json(text: str):
     try:
-        obj = json.loads(_strip_fences(text))
+        return json.loads(_strip_fences(text))
+    except Exception:
+        return None
+
+
+def _parse_decision(text: str):
+    obj = _parse_json(text)
+    if isinstance(obj, dict):
         d = str(obj.get("decision", "")).upper()
         if d in ("CONFIRM", "PROCEED"):
             return d, str(obj.get("reason", ""))[:160]
-    except Exception:
-        pass
     up = text.upper()
     return ("CONFIRM" if "CONFIRM" in up and "PROCEED" not in up else "PROCEED"), "heuristic parse"
 
@@ -144,13 +187,67 @@ def _worst(scores, classes):
 def measure_node(state: State) -> dict:
     metrics = measure_page(state.url)
     scores = score(metrics, _load_baseline(state.url))
+    quality = assess_quality(metrics)  # deterministic hygiene floor (LLM refines it in audit)
     f = scores.get("forensics", {})
     return {
-        "metrics": metrics, "scores": scores, "attempts": state.attempts + 1,
+        "metrics": metrics, "scores": scores, "quality": quality, "attempts": state.attempts + 1,
         "blast_score": scores.get("blast", {}).get("score", 0),
         "verdict": scores.get("blast", {}).get("verdict", ""),
         "critical": scores.get("critical", False),
         "performance_score": f.get("performance_score", 0),
+    }
+
+
+def audit_node(state: State) -> dict:
+    """LLM Site Quality Auditor — judges page QUALITY (not speed) and blends a quality
+    score into the deployment blast. Deterministic hygiene is the floor; the LLM lowers
+    the score and adds qualitative findings. Degrades to hygiene-only on any LLM error."""
+    scores = state.scores or {}
+    quality = dict(state.quality or {})
+    hygiene_score = int(quality.get("score", 100))
+    llm_score, llm_findings = None, []
+    try:
+        m = state.metrics or {}
+        payload = json.dumps({
+            "forensics": scores.get("forensics"),
+            "hygiene_signals": quality.get("signals"),
+            "hygiene_score": hygiene_score,
+            "html_excerpt": (m.get("html_excerpt") or "")[:8000],
+        }, default=str)
+        resp = _get_llm(0.0).invoke([SystemMessage(QUALITY_AUDIT_SYSTEM), HumanMessage(payload)])
+        obj = _parse_json(getattr(resp, "content", str(resp))) or {}
+        if isinstance(obj.get("quality_score"), (int, float)):
+            llm_score = int(obj["quality_score"])
+        quality["llm_summary"] = str(obj.get("summary", ""))[:400]
+        for fnd in (obj.get("findings") or [])[:6]:
+            if isinstance(fnd, dict) and fnd.get("title"):
+                llm_findings.append({
+                    "cause": "llm_quality", "type": "Improvement",
+                    "severity": fnd.get("severity", "Medium"),
+                    "labels": fnd.get("labels") or ["quality"],
+                    "title": str(fnd.get("title"))[:120],
+                    "description": str(fnd.get("description", ""))[:500],
+                    "suggested_fix": str(fnd.get("suggested_fix", ""))[:500],
+                    "affected": {"resource": "page", "status": None, "ms": 0, "bytes": 0},
+                    "evidence": "LLM quality audit",
+                })
+    except Exception as e:
+        quality["llm_error"] = type(e).__name__
+
+    combined = round((hygiene_score + llm_score) / 2) if llm_score is not None else hygiene_score
+    quality["hygiene_score"] = hygiene_score
+    quality["llm_score"] = llm_score
+    quality["score"] = combined
+    quality["rating"] = "Good" if combined >= 80 else ("Needs Work" if combined >= 50 else "Poor")
+    quality["findings"] = (quality.get("findings") or []) + llm_findings
+    quality["engine"] = _MODEL
+    quality["llm_ok"] = llm_score is not None
+    apply_quality(scores, combined)
+    return {
+        "scores": scores, "quality": quality,
+        "blast_score": scores.get("blast", {}).get("score", 0),
+        "verdict": scores.get("blast", {}).get("verdict", ""),
+        "critical": scores.get("critical", False),
     }
 
 
@@ -180,40 +277,65 @@ def route_after_triage(state: State) -> str:
 
 def prescribe_node(state: State) -> dict:
     scores = state.scores or {}
+    quality = state.quality or {}
+    all_issues = build_issues(scores, quality.get("findings"))
+    shown = all_issues[:12]
+    summary, reco = "", ""
     try:
         payload = json.dumps({
             "url": scores.get("url"),
             "forensics": scores.get("forensics"),
             "blast": scores.get("blast"),
-            "summary": scores.get("summary"),
-            "worst_resources": _worst(scores, ("Dead", "Toxic", "Sluggish")),
+            "quality": {"score": quality.get("score"), "rating": quality.get("rating"),
+                        "summary": quality.get("llm_summary")},
+            "issues": [{k: it.get(k) for k in
+                        ("id", "type", "severity", "priority", "labels", "affected", "evidence")}
+                       for it in shown],
         }, default=str)
         resp = _get_llm(0.3).invoke([SystemMessage(PRESCRIBE_SYSTEM), HumanMessage(payload)])
-        ai_html = _strip_fences(getattr(resp, "content", str(resp)))
-        return {"ai_html": ai_html, "summary": _first_text(ai_html)}
-    except Exception as e:
+        obj = _parse_json(getattr(resp, "content", str(resp))) or {}
+        summary = str(obj.get("executive_summary", "")).strip()[:600]
+        reco = str(obj.get("release_recommendation", "")).strip()[:300]
+        merge_llm_prose(shown, obj.get("issues"))
+    except Exception:
+        pass  # fall through to deterministic fallback below; templated issue prose stays
+    if not summary:
         b = scores.get("blast", {})
-        return {
-            "ai_html": (f'<div class="fix-card"><b>AI prescription unavailable</b>'
-                        f'<p class="muted">{type(e).__name__}: {e}. The deterministic report above is complete.</p></div>'),
-            "summary": f'{b.get("verdict","")} (blast {b.get("score",0)}/100); AI narrative unavailable.',
-        }
+        summary = (f'{b.get("verdict", "")} — blast {b.get("score", 0)}/100 '
+                   f'(performance {scores.get("forensics", {}).get("performance_score", 0)}, '
+                   f'quality {quality.get("score", "?")}). {len(shown)} issue(s) to file.')
+    if not reco:
+        v = scores.get("blast", {}).get("verdict", "")
+        reco = "GO — safe to deploy." if v == "Safe to deploy" else f"NO-GO — {v}."
+    return {"issues": shown, "issues_total": len(all_issues),
+            "summary": summary, "release_recommendation": reco}
 
 
 def assemble_node(state: State) -> dict:
     now = datetime.datetime.now()
     scores = state.scores or {}
-    report_html = render_report(scores, state.ai_html, state.url, now.strftime("%Y-%m-%d %H:%M:%S"))
+    stamp = now.strftime("%Y%m%d_%H%M%S")
+    report_html = render_report(scores, state.issues, state.summary, state.release_recommendation,
+                                state.url, now.strftime("%Y-%m-%d %H:%M:%S"),
+                                quality=state.quality, issues_total=state.issues_total)
     report_path = None
     try:
         outdir = os.path.join(_ROOT, "Output")
         os.makedirs(outdir, exist_ok=True)
-        report_path = os.path.join(outdir, "report_" + now.strftime("%Y%m%d_%H%M%S") + ".html")
+        report_path = os.path.join(outdir, "report_" + stamp + ".html")
         with open(report_path, "w", encoding="utf-8") as fh:
             fh.write(report_html)
         _save_baseline(state.url, scores.get("new_baseline"))
     except Exception:
         report_path = None
+    # Attach the report to the job so it's downloadable from the cloud run (the local
+    # Output/ file does not survive the cloud's ephemeral filesystem). When there is no
+    # local file (cloud), surface the attachment name OR the reason there is none in
+    # report_path, so the run output explains where the report is (and why if it's not
+    # a downloadable attachment).
+    attachment_name, attach_status = _upload_report_attachment(report_html, stamp)
+    if not report_path:
+        report_path = attachment_name or ("[no attachment] " + attach_status)
     return {"report_html": report_html, "report_path": report_path}
 
 
@@ -224,11 +346,13 @@ def _build():
     except TypeError:  # newer langgraph kwarg names
         builder = StateGraph(State, input_schema=AgentInput, output_schema=AgentOutput)
     builder.add_node("measure", measure_node)
+    builder.add_node("audit", audit_node)
     builder.add_node("triage", triage_node)
     builder.add_node("prescribe", prescribe_node)
     builder.add_node("assemble", assemble_node)
     builder.add_edge(START, "measure")
-    builder.add_edge("measure", "triage")
+    builder.add_edge("measure", "audit")
+    builder.add_edge("audit", "triage")
     builder.add_conditional_edges("triage", route_after_triage, {"measure": "measure", "prescribe": "prescribe"})
     builder.add_edge("prescribe", "assemble")
     builder.add_edge("assemble", END)

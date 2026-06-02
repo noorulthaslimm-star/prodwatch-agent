@@ -173,5 +173,14 @@ check("exec-headline" in html2, "headline line rendered (exec-headline)")
 check("Business Impact" in html2, "section title round-trips through the renderer")
 check("{{" not in html2, "no leftover tokens with bulleted summary")
 
+print("\n[PRESCRIBE_SYSTEM prompt]")
+from prodwatch.prompts import PRESCRIBE_SYSTEM   # noqa: E402
+check("500" in PRESCRIBE_SYSTEM, "prompt asks for a 500-word summary")
+check("## Overview" in PRESCRIBE_SYSTEM and "## Bottom Line" in PRESCRIBE_SYSTEM,
+      "prompt names the markdown sections")
+check("## Business Impact" in PRESCRIBE_SYSTEM and "conversion" in PRESCRIBE_SYSTEM,
+      "prompt keeps the Business Impact / conversion section")
+check("- " in PRESCRIBE_SYSTEM, "prompt requests bullet format")
+
 print("\n" + ("ALL TESTS PASSED" if fails == 0 else f"{fails} TEST(S) FAILED"))
 sys.exit(0 if fails == 0 else 1)

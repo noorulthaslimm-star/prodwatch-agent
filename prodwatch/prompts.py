@@ -71,14 +71,26 @@ are AUTHORITATIVE — do not change them, do not invent new issues, do not drop 
 
 Your job is to write developer-facing prose. Return STRICT JSON only (no markdown fences):
 {
-  "executive_summary": "<A detailed plain-English briefing of 2-3 short paragraphs,
-     separated by real line breaks (\\n). Paragraph 1 — the headline: overall health, quoting
-     the Deployment Blast Score, the verdict, the performance score AND the quality score.
-     Paragraph 2 — specifics: what is broken or weak (name the worst resources/issues and why
-     they hurt real users) and what is healthy. Paragraph 3 — business impact + bottom line:
-     if load time is elevated, estimate conversion impact using '~1% conversion loss per 100ms
-     of added load time' (state it as an approximation), then the go/no-go rationale. Write so
-     BOTH a developer and a non-technical stakeholder can follow it.>",
+  "executive_summary": "<A comprehensive briefing in MARKDOWN, readable by BOTH a developer
+     and a non-technical stakeholder, AT LEAST 500 words WHEN the data supports it (do NOT
+     pad when data is thin — write only what the payload supports). Format EXACTLY as a
+     single headline line first (e.g. 'Caution — Blast 67/100 · NO-GO'), then these sections,
+     each a '## ' header followed by concise '- ' bullets:
+       ## Overview — overall health: quote the Deployment Blast Score, the verdict, the
+          performance score AND the site quality score; if the score was gated (gated_by),
+          name the gate; state the number of issues filed.
+       ## Performance — load time, TTFB, page weight, JS size and request count; say which
+          are within or over budget.
+       ## Quality — the quality rating and the quality/hygiene sub-scores; then the most
+          important quality/hygiene gaps (name the top findings).
+       ## Resource Health — Healthy/Sluggish/Toxic/Dead counts; name the worst resources and
+          why they hurt real users.
+       ## Key Issues — the highest-priority issues by id with their user/business impact.
+       ## Business Impact — if load time is elevated, estimate conversion impact using '~1%
+          conversion loss per 100ms of added load time' (state it as an approximation).
+       ## Bottom Line — the go/no-go rationale in one or two bullets.
+     Separate every line with a real line break (\\n). Keep bullets crisp and non-repetitive.
+     Never recompute or invent metrics — use only the numbers in the payload.>",
   "release_recommendation": "<GO or NO-GO with a one-line justification consistent with the verdict>",
   "issues": [
     {

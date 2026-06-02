@@ -140,12 +140,48 @@ def build_deterministic_html(scores: dict, quality: dict | None = None) -> str:
     )
 
 
+def _render_summary_body(summary: str) -> str:
+    """Parse the markdown-lite Execution Summary (a headline line, '## Section' headers,
+    and '- bullet' lines) into HTML. Lenient: unknown lines become paragraphs, so a
+    malformed LLM response never breaks the report, and a plain string with no markers
+    renders as a single headline paragraph."""
+    if not summary:
+        return ""
+    out: list[str] = []
+    bullets: list[str] = []
+    headline_emitted = False  # the first free-form line is the headline; the rest are body
+
+    def flush():
+        if bullets:
+            out.append('<ul class="exec-list">' + "".join(bullets) + "</ul>")
+            bullets.clear()
+
+    for raw in summary.split("\n"):
+        line = raw.strip()
+        if not line:
+            continue
+        h = re.match(r"^##\s+(.*)$", line)   # lenient: any whitespace after '##'
+        if h:
+            flush()
+            out.append(f'<h4 class="exec-h">{_esc(h.group(1).strip())}</h4>')
+            headline_emitted = True
+            continue
+        m = re.match(r"^[-*•]\s+(.*)$", line)
+        if m:
+            bullets.append(f"<li>{_esc(m.group(1).strip())}</li>")
+            continue
+        flush()
+        cls = "exec-headline" if not headline_emitted else "exec"
+        out.append(f'<p class="{cls}">{_esc(line)}</p>')
+        headline_emitted = True
+    flush()
+    return "".join(out)
+
+
 def build_prescription_html(summary: str, recommendation: str) -> str:
     summary = (summary or "").strip()
     recommendation = (recommendation or "").strip()
-    # Render the (now detailed) summary as one <p> per paragraph.
-    paras = [p.strip() for p in re.split(r"\n+", summary) if p.strip()]
-    body = "".join(f'<p class="exec">{_esc(p)}</p>' for p in paras)
+    body = _render_summary_body(summary)
     up = recommendation.upper()
     nogo = "NO-GO" in up or up.startswith("NO")
     go = up.startswith("GO") and not nogo

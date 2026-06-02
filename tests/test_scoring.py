@@ -143,6 +143,7 @@ check(all(s in html for s in ["Live Experience Forensics", "Toxicity", "Deployme
                               "Executive Summary", "JIRA-Ready Issues"]), "all 5 sections present")
 check("badge-dead" in html, "dead badge rendered")
 check("issues-grid" in html, "JIRA issues grid rendered")
+check("exec-headline" in html, "plain (legacy) summary renders as exec-headline")
 
 print("\n[build_summary_blocks]")
 from prodwatch.summary import build_summary_blocks, word_count   # noqa: E402
@@ -161,6 +162,16 @@ check("## Business Impact" in blocks, "summary has Business Impact section (elev
 check("## Bottom Line" in blocks, "summary has Bottom Line section")
 check(any(line.startswith("- ") for line in _lines), "summary uses '- ' bullets")
 check(word_count(blocks) >= 120, f"summary is a full briefing ({word_count(blocks)} words)")
+
+print("\n[render_report with bulleted summary]")
+html2 = render_report(st, iss, blocks, "NO-GO — Do not release.",
+                      "https://y", "2026-06-02 10:00:00",
+                      quality={"score": 40, "rating": "Poor"}, issues_total=len(iss))
+check("exec-h" in html2, "section headers rendered (exec-h)")
+check("exec-list" in html2 and "<li>" in html2, "bullets rendered as <li>")
+check("exec-headline" in html2, "headline line rendered (exec-headline)")
+check("Business Impact" in html2, "section title round-trips through the renderer")
+check("{{" not in html2, "no leftover tokens with bulleted summary")
 
 print("\n" + ("ALL TESTS PASSED" if fails == 0 else f"{fails} TEST(S) FAILED"))
 sys.exit(0 if fails == 0 else 1)

@@ -156,6 +156,7 @@ check(_lines[0].strip() != "" and not _lines[0].startswith(("##", "-")),
       "summary starts with a headline line")
 check("## Overview" in blocks, "summary has Overview section")
 check("## Performance" in blocks, "summary has Performance section")
+check("## Quality" in blocks, "summary has Quality section")
 check("## Resource Health" in blocks, "summary has Resource Health section")
 check("## Key Issues" in blocks, "summary has Key Issues section")
 check("## Business Impact" in blocks, "summary has Business Impact section (elevated load)")
@@ -164,9 +165,9 @@ check(any(line.startswith("- ") for line in _lines), "summary uses '- ' bullets"
 check(word_count(blocks) >= 120, f"summary is a full briefing ({word_count(blocks)} words)")
 
 print("\n[render_report with bulleted summary]")
-html2 = render_report(st, iss, blocks, "NO-GO — Do not release.",
+html2 = render_report(st, _iss, blocks, "NO-GO — Do not release.",
                       "https://y", "2026-06-02 10:00:00",
-                      quality={"score": 40, "rating": "Poor"}, issues_total=len(iss))
+                      quality={"score": 40, "rating": "Poor"}, issues_total=len(_iss))
 check("exec-h" in html2, "section headers rendered (exec-h)")
 check("exec-list" in html2 and "<li>" in html2, "bullets rendered as <li>")
 check("exec-headline" in html2, "headline line rendered (exec-headline)")

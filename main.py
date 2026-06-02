@@ -305,7 +305,10 @@ def prescribe_node(state: State) -> dict:
         merge_llm_prose(shown, obj.get("issues"))
     except Exception:
         pass  # fall through to the deterministic floor; templated issue prose stays
-    # Use the LLM briefing only when it is substantial; otherwise the deterministic floor.
+    # Prefer the LLM briefing only when it is substantial; otherwise use the deterministic
+    # floor. 150 is a "did the LLM actually produce a real briefing?" gate, deliberately well
+    # below the ≥500-word target asked of the LLM — a short/truncated/empty reply (word_count
+    # 0 on failure) loses to the full multi-section floor; a genuine briefing wins.
     if word_count(summary) < 150:
         summary = det_summary
     if not reco:

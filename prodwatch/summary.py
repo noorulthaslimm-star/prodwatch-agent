@@ -57,15 +57,15 @@ def build_summary_blocks(scores: dict, quality: dict | None = None,
     blast = scores.get("blast", {}) or {}
     summ = scores.get("summary", {}) or {}
 
-    score = blast.get("score", 0)
+    blast_score = blast.get("score", 0)
     verdict = blast.get("verdict", "")
-    nogo = score < SAFE_THRESHOLD
+    nogo = blast_score < SAFE_THRESHOLD
     go_label = "NO-GO" if nogo else "GO"  # two-word headline badge (not the LLM release_recommendation)
 
-    lines: list = [f"{verdict} — Blast {score}/100 · {go_label}"]
+    lines: list = [f"{verdict} — Blast {blast_score}/100 · {go_label}"]
 
     # ── Overview ─────────────────────────────────────────────
-    ov = [f"Deployment Blast Score {score}/100 — verdict: {verdict}."]
+    ov = [f"Deployment Blast Score {blast_score}/100 — verdict: {verdict}."]
     perf = f.get("performance_score")
     if perf is not None:
         ov.append(f"Performance {perf}/100 ({f.get('performance_rating', '')}); "

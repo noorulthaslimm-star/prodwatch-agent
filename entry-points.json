@@ -4,19 +4,21 @@
     "entryPoints": [
         {
             "filePath": "agent",
-            "uniqueId": "b1f5afbc-5cda-4cc4-b203-f26f379f9325",
+            "uniqueId": "7f6f33c5-69f7-4cad-b30e-9364885072e0",
             "type": "agent",
             "input": {
                 "type": "object",
                 "properties": {
                     "url": {
-                        "description": "The URL to investigate, e.g. https://example.com",
+                        "description": "The live URL to QA after deployment, e.g. https://example.com. An https:// scheme is added automatically if you omit it.",
                         "title": "Url",
                         "type": "string"
                     },
                     "max_attempts": {
                         "default": 2,
-                        "description": "Max measurement attempts for the agentic re-check",
+                        "description": "Maximum measurement attempts for the agentic re-check loop. A critical finding can trigger one confirming re-measure to rule out a transient blip; defaults to 2.",
+                        "maximum": 5,
+                        "minimum": 1,
                         "title": "Max Attempts",
                         "type": "integer"
                     }
@@ -30,34 +32,47 @@
                 "properties": {
                     "blast_score": {
                         "default": 0,
+                        "description": "Deployment Blast Score (0-100): the headline release-readiness number. >=70 is Safe to deploy, 50-69 is Caution, below 50 is Do not release.",
+                        "maximum": 100,
+                        "minimum": 0,
                         "title": "Blast Score",
                         "type": "integer"
                     },
                     "verdict": {
                         "default": "",
+                        "description": "Release verdict derived deterministically from the blast score: 'Safe to deploy', 'Caution', or 'Do not release'.",
                         "title": "Verdict",
                         "type": "string"
                     },
                     "critical": {
                         "default": false,
+                        "description": "True when the run is critical (blast score below 70, or any probed resource is classified Toxic or Dead) and must not ship as-is.",
                         "title": "Critical",
                         "type": "boolean"
                     },
                     "performance_score": {
                         "default": 0,
+                        "description": "Live-experience performance sub-score (0-100), computed from TTFB, document load time, and total page weight.",
+                        "maximum": 100,
+                        "minimum": 0,
                         "title": "Performance Score",
                         "type": "integer"
                     },
                     "summary": {
                         "default": "",
+                        "description": "Executive QA briefing in markdown: overall health, performance, site quality, resource toxicity, the highest-priority issues, and a GO/NO-GO call.",
                         "title": "Summary",
                         "type": "string"
                     },
                     "report_path": {
+                        "default": "",
+                        "description": "Filesystem path to the saved HTML report locally, or the uploaded job-attachment name when running on a UiPath robot in the cloud.",
+                        "title": "Report Path",
                         "type": "string"
                     },
                     "report_html": {
                         "default": "",
+                        "description": "The full rendered HTML report for this run (sections 1-4 plus the verdict).",
                         "title": "Report Html",
                         "type": "string"
                     }
@@ -76,6 +91,13 @@
                     {
                         "id": "measure",
                         "name": "measure",
+                        "type": "node",
+                        "subgraph": null,
+                        "metadata": {}
+                    },
+                    {
+                        "id": "audit",
+                        "name": "audit",
                         "type": "node",
                         "subgraph": null,
                         "metadata": {}
@@ -116,8 +138,13 @@
                         "label": null
                     },
                     {
-                        "source": "measure",
+                        "source": "audit",
                         "target": "triage",
+                        "label": null
+                    },
+                    {
+                        "source": "measure",
+                        "target": "audit",
                         "label": null
                     },
                     {

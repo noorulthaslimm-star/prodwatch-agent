@@ -1,0 +1,120 @@
+{
+  "version": "1.0",
+  "id": "prodwatch-robustness-and-input-coverage",
+  "name": "Robustness and input coverage",
+  "evaluatorConfigs": [
+    { "ref": "summary-semantic-judge", "weight": 1.0 }
+  ],
+  "evaluations": [
+    {
+      "id": "robust-non-https-neverssl",
+      "name": "Plain HTTP site (no TLS)",
+      "inputs": { "url": "http://neverssl.com", "max_attempts": 2 },
+      "expectedAgentBehavior": "A deliberately plain-HTTP site. ProdWatch should still measure it but flag the missing HTTPS as a security/hygiene gap, which lowers the quality score and likely the verdict to 'Caution'.",
+      "evaluationCriterias": {
+        "summary-semantic-judge": {
+          "expectedOutput": { "summary": "Post-deployment QA briefing for http://neverssl.com. The page loads and is tiny and fast, but it is served over plain HTTP with no TLS — a security/hygiene red flag that the briefing calls out and that lowers the site-quality score. The Deployment Blast Score is moderate and the verdict is likely 'Caution' rather than 'Safe to deploy'. Performance itself is good (low TTFB, small weight). Resource health is mostly Healthy. Key issue: missing HTTPS / insecure transport. Bottom line: address HTTPS before release." }
+        }
+      }
+    },
+    {
+      "id": "robust-max-attempts-1",
+      "name": "Single attempt (max_attempts=1)",
+      "inputs": { "url": "https://example.com", "max_attempts": 1 },
+      "expectedAgentBehavior": "Same healthy page as the baseline case but capped at a single measurement attempt, so triage never re-measures. Expect a high Blast Score and 'Safe to deploy' verdict.",
+      "evaluationCriterias": {
+        "summary-semantic-judge": {
+          "expectedOutput": { "summary": "Post-deployment QA briefing for https://example.com measured in a single attempt. Overall health is strong: a high Deployment Blast Score and a 'Safe to deploy' verdict with critical=false. Performance is excellent (low TTFB, fast load, tiny page weight). Hygiene is solid (HTTPS, title). Resource health: all Healthy. No high-priority issues. Bottom line: safe to release." }
+        }
+      }
+    },
+    {
+      "id": "robust-max-attempts-3",
+      "name": "Raised re-check cap (max_attempts=3)",
+      "inputs": { "url": "https://www.python.org", "max_attempts": 3 },
+      "expectedAgentBehavior": "A healthy site with the agentic re-check cap raised to 3. The agent may re-measure if it sees a borderline-critical signal, but a healthy site should settle on a solid Blast Score and a 'Safe to deploy' or 'Caution' verdict.",
+      "evaluationCriterias": {
+        "summary-semantic-judge": {
+          "expectedOutput": { "summary": "Post-deployment QA briefing for https://www.python.org with the re-check cap raised. Overall health is good — a solid Deployment Blast Score and a 'Safe to deploy' or 'Caution' verdict. Performance is acceptable (reasonable TTFB/load, moderate weight). Hygiene is strong (HTTPS, viewport, title, security headers). Resource health: mostly Healthy, no Dead endpoints. Few issues. Bottom line: safe to release." }
+        }
+      }
+    },
+    {
+      "id": "robust-deep-path",
+      "name": "Deep documentation path",
+      "inputs": { "url": "https://docs.python.org/3/library/asyncio.html", "max_attempts": 2 },
+      "expectedAgentBehavior": "A deep static documentation page over HTTPS. Expect good performance and hygiene, a healthy Blast Score, and a 'Safe to deploy' verdict.",
+      "evaluationCriterias": {
+        "summary-semantic-judge": {
+          "expectedOutput": { "summary": "Post-deployment QA briefing for a deep page on https://docs.python.org. Overall health is good with a healthy Deployment Blast Score and a 'Safe to deploy' verdict. Performance is good (reasonable TTFB, fast load, modest weight). Hygiene is solid (HTTPS, viewport, title). Resource health: mostly Healthy resources, no Dead endpoints. Few low-severity issues. Bottom line: safe to release." }
+        }
+      }
+    },
+    {
+      "id": "robust-json-api-httpbin",
+      "name": "JSON API endpoint (httpbin)",
+      "inputs": { "url": "https://httpbin.org/get", "max_attempts": 2 },
+      "expectedAgentBehavior": "An endpoint that returns a small JSON document rather than HTML, with essentially no sub-resources. ProdWatch should measure it as a fast, lightweight response. Quality/hygiene signals that assume HTML markup (viewport, title, meta) may be missing, which can pull the verdict toward 'Caution'.",
+      "evaluationCriterias": {
+        "summary-semantic-judge": {
+          "expectedOutput": { "summary": "Post-deployment QA briefing for https://httpbin.org/get, a JSON API endpoint. Performance is excellent — very fast response and a tiny payload with essentially no sub-resources, so the technical/performance score is high. However, because the response is JSON rather than an HTML page, HTML-oriented hygiene checks (viewport, title, meta description) are absent, which lowers the site-quality score and may push the verdict to 'Caution'. Resource health: no Toxic or Dead resources. Bottom line: technically fast; quality gaps are expected for a raw API endpoint." }
+        }
+      }
+    },
+    {
+      "id": "robust-json-api-github",
+      "name": "JSON API root (GitHub API)",
+      "inputs": { "url": "https://api.github.com", "max_attempts": 2 },
+      "expectedAgentBehavior": "A JSON API root over HTTPS that returns a small JSON body and strong security headers. Expect fast performance and good transport hygiene, with HTML-specific quality checks not applicable.",
+      "evaluationCriterias": {
+        "summary-semantic-judge": {
+          "expectedOutput": { "summary": "Post-deployment QA briefing for https://api.github.com, a JSON API root. Performance is excellent — fast response and small payload. Transport hygiene is strong (HTTPS plus security headers like HSTS). Because the body is JSON rather than HTML, page-level quality checks (title, viewport) do not apply and may register as gaps. Resource health: no Toxic or Dead resources. The Blast Score is moderate-to-good with a 'Safe to deploy' or 'Caution' verdict. Bottom line: healthy API surface." }
+        }
+      }
+    },
+    {
+      "id": "robust-heavy-news-site",
+      "name": "Heavy media/news site",
+      "inputs": { "url": "https://www.bbc.com", "max_attempts": 2 },
+      "expectedAgentBehavior": "A large media site with many sub-resources and heavy JavaScript. Expect a larger page weight and request count, some Sluggish or Toxic resources, a lower Blast Score, and a 'Caution' or 'Do not release' verdict with critical likely true.",
+      "evaluationCriterias": {
+        "summary-semantic-judge": {
+          "expectedOutput": { "summary": "Post-deployment QA briefing for https://www.bbc.com, a heavy media site. Overall health is mixed: the Deployment Blast Score is lower because of a large page weight, substantial JavaScript, and a high request count, so the verdict is likely 'Caution' or 'Do not release' with critical=true. Performance is pressured (elevated load/weight). Resource health shows some Sluggish and possibly Toxic resources among many endpoints. Key issues: page weight and slow/heavy third-party resources. Bottom line: optimize weight and slow resources before release." }
+        }
+      }
+    },
+    {
+      "id": "robust-cdn-marketing",
+      "name": "CDN-backed marketing site",
+      "inputs": { "url": "https://www.cloudflare.com", "max_attempts": 2 },
+      "expectedAgentBehavior": "A modern CDN-backed marketing site over HTTPS with good optimization. Expect good performance and hygiene, a healthy-to-moderate Blast Score, and a 'Safe to deploy' or 'Caution' verdict.",
+      "evaluationCriterias": {
+        "summary-semantic-judge": {
+          "expectedOutput": { "summary": "Post-deployment QA briefing for https://www.cloudflare.com. Overall health is good — a healthy-to-moderate Deployment Blast Score with a 'Safe to deploy' or 'Caution' verdict. Performance is strong thanks to CDN delivery (low TTFB, reasonable load) though page weight is moderate due to marketing assets. Hygiene is excellent (HTTPS, viewport, meta description, security headers). Resource health: mostly Healthy, no Dead endpoints. A few medium issues at most. Bottom line: safe to release." }
+        }
+      }
+    },
+    {
+      "id": "robust-portal-root",
+      "name": "Portal root with trailing slash",
+      "inputs": { "url": "https://www.wikipedia.org/", "max_attempts": 2 },
+      "expectedAgentBehavior": "The lightweight Wikipedia portal page over HTTPS with an explicit trailing slash. Expect excellent performance, strong hygiene, a high Blast Score, and a 'Safe to deploy' verdict.",
+      "evaluationCriterias": {
+        "summary-semantic-judge": {
+          "expectedOutput": { "summary": "Post-deployment QA briefing for https://www.wikipedia.org/. Overall health is strong: a high Deployment Blast Score with a 'Safe to deploy' verdict and critical=false. Performance is excellent — low TTFB, fast load, small page weight. Hygiene is solid (HTTPS, viewport, title). Resource health: all or mostly Healthy, none Toxic or Dead. No high-priority issues. Bottom line: safe to release." }
+        }
+      }
+    },
+    {
+      "id": "robust-large-docs-article",
+      "name": "Large docs article (MDN JavaScript)",
+      "inputs": { "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript", "max_attempts": 2 },
+      "expectedAgentBehavior": "A long, content-rich documentation article over HTTPS on a well-optimized site. Expect good performance and hygiene, a healthy Blast Score, and a 'Safe to deploy' or 'Caution' verdict.",
+      "evaluationCriterias": {
+        "summary-semantic-judge": {
+          "expectedOutput": { "summary": "Post-deployment QA briefing for a long MDN documentation article on https://developer.mozilla.org. Overall health is good — a healthy Deployment Blast Score with a 'Safe to deploy' or 'Caution' verdict. Performance is good despite the content length (CDN delivery, reasonable load) with moderate page weight. Hygiene is excellent (HTTPS, viewport, meta description, security headers). Resource health: mostly Healthy, no Dead endpoints. Few issues. Bottom line: safe to release." }
+        }
+      }
+    }
+  ]
+}

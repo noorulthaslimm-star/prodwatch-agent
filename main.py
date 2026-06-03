@@ -38,23 +38,69 @@ from prodwatch.report import render_report
 from prodwatch.prompts import TRIAGE_SYSTEM, QUALITY_AUDIT_SYSTEM, PRESCRIBE_SYSTEM
 
 _ROOT = os.path.dirname(os.path.abspath(__file__))
-_MODEL = os.environ.get("PRODWATCH_MODEL", "anthropic.claude-sonnet-4-6")
+# NOTE: the default MUST be a model the tenant's LLM Gateway can route in its region.
+# This tenant is EU; `anthropic.claude-sonnet-4-6` is US-only and returns 417
+# ("No llm routing rule found for product agenthub in EU ...") — Sonnet 4.5 is EU-routable.
+# Override per-tenant with PRODWATCH_MODEL if your region/data-residency differs.
+_MODEL = os.environ.get("PRODWATCH_MODEL", "anthropic.claude-sonnet-4-5-20250929-v1:0")
 
 
 # ---------- I/O contract (UiPath introspects these) -----------------------
 class AgentInput(BaseModel):
-    url: str = Field(..., description="The URL to investigate, e.g. https://example.com")
-    max_attempts: int = Field(2, description="Max measurement attempts for the agentic re-check")
+    url: str = Field(
+        ...,
+        description="The live URL to QA after deployment, e.g. https://example.com. "
+        "An https:// scheme is added automatically if you omit it.",
+    )
+    max_attempts: int = Field(
+        2,
+        ge=1,
+        le=5,
+        description="Maximum measurement attempts for the agentic re-check loop. A critical "
+        "finding can trigger one confirming re-measure to rule out a transient blip; "
+        "defaults to 2.",
+    )
 
 
 class AgentOutput(BaseModel):
-    blast_score: int = 0
-    verdict: str = ""
-    critical: bool = False
-    performance_score: int = 0
-    summary: str = ""
-    report_path: Optional[str] = None
-    report_html: str = ""
+    blast_score: int = Field(
+        0,
+        ge=0,
+        le=100,
+        description="Deployment Blast Score (0-100): the headline release-readiness number. "
+        ">=70 is Safe to deploy, 50-69 is Caution, below 50 is Do not release.",
+    )
+    verdict: str = Field(
+        "",
+        description="Release verdict derived deterministically from the blast score: "
+        "'Safe to deploy', 'Caution', or 'Do not release'.",
+    )
+    critical: bool = Field(
+        False,
+        description="True when the run is critical (blast score below 70, or any probed "
+        "resource is classified Toxic or Dead) and must not ship as-is.",
+    )
+    performance_score: int = Field(
+        0,
+        ge=0,
+        le=100,
+        description="Live-experience performance sub-score (0-100), computed from TTFB, "
+        "document load time, and total page weight.",
+    )
+    summary: str = Field(
+        "",
+        description="Executive QA briefing in markdown: overall health, performance, site "
+        "quality, resource toxicity, the highest-priority issues, and a GO/NO-GO call.",
+    )
+    report_path: str = Field(
+        "",
+        description="Filesystem path to the saved HTML report locally, or the uploaded "
+        "job-attachment name when running on a UiPath robot in the cloud.",
+    )
+    report_html: str = Field(
+        "",
+        description="The full rendered HTML report for this run (sections 1-4 plus the verdict).",
+    )
 
 
 class State(BaseModel):
@@ -82,7 +128,7 @@ class State(BaseModel):
 # ---------- LLM (UiPath LLM Gateway, no separate key) ---------------------
 def _get_llm(temperature: float = 0.2, max_tokens: int = 4096):
     # UiPathChat is the NORMALIZED gateway client — the gateway performs the vendor call
-    # server-side, so Claude ids (e.g. "anthropic.claude-sonnet-4-6") work WITHOUT any
+    # server-side, so Claude ids (e.g. "anthropic.claude-sonnet-4-5-20250929-v1:0") work WITHOUT any
     # local provider extra. (The PASSTHROUGH/Bedrock clients need extras that aren't
     # installed.) max_tokens is raised so the structured issues JSON isn't truncated.
     from uipath_langchain.chat import UiPathChat

@@ -1,0 +1,14 @@
+{
+  "version": "1.0",
+  "id": "critical-flag-exact",
+  "name": "Criticality flag exact match",
+  "description": "Exact match on the boolean `critical` output flag. ProdWatch sets critical=true when the Deployment Blast Score is below 70 OR any probed resource is classified Toxic/Dead, and false otherwise. Used where the expected criticality is deterministic (e.g. unreachable URLs must always be critical=true).",
+  "evaluatorTypeId": "uipath-exact-match",
+  "evaluatorConfig": {
+    "name": "Criticality flag exact match",
+    "description": "Exact match on the critical boolean.",
+    "targetOutputKey": "critical",
+    "caseSensitive": false,
+    "negated": false
+  }
+}

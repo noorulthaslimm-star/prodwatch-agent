@@ -3,12 +3,14 @@
 flowchart TB
   __start__(__start__)
   measure(measure)
+  audit(audit)
   triage(triage)
   prescribe(prescribe)
   assemble(assemble)
   __end__(__end__)
   __start__ --> measure
-  measure --> triage
+  audit --> triage
+  measure --> audit
   prescribe --> assemble
   triage --> measure
   triage --> prescribe

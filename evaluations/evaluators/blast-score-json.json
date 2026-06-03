@@ -1,0 +1,12 @@
+{
+  "version": "1.0",
+  "id": "blast-score-json",
+  "name": "Blast score structural match",
+  "description": "JSON-similarity match on the numeric `blast_score` output. Used for deterministic failure scenarios where a page cannot be measured and ProdWatch must report a blast score of 0.",
+  "evaluatorTypeId": "uipath-json-similarity",
+  "evaluatorConfig": {
+    "name": "Blast score structural match",
+    "description": "Structural numeric match on blast_score.",
+    "targetOutputKey": "blast_score"
+  }
+}

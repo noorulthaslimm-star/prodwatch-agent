@@ -1,0 +1,14 @@
+{
+  "version": "1.0",
+  "id": "summary-semantic-judge",
+  "name": "Executive summary semantic judge",
+  "description": "LLM-as-judge that scores how well the agent's executive `summary` semantically matches the expected post-deployment QA briefing for the target URL — overall health and Blast Score, performance (TTFB/load/page weight), site quality/hygiene, resource toxicity, and a release recommendation. Tolerant of wording and exact numbers (which vary with the live site) while requiring the right substance and release call.",
+  "evaluatorTypeId": "uipath-llm-judge-output-semantic-similarity",
+  "evaluatorConfig": {
+    "name": "Executive summary semantic judge",
+    "description": "Semantic-similarity judge over the executive summary.",
+    "targetOutputKey": "summary",
+    "model": "gpt-4o-mini-2024-07-18",
+    "temperature": 0.0
+  }
+}

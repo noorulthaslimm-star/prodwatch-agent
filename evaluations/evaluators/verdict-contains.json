@@ -1,0 +1,14 @@
+{
+  "version": "1.0",
+  "id": "verdict-contains",
+  "name": "Release verdict band",
+  "description": "Case-insensitive substring check on the agent's `verdict` output field, asserting it carries the expected release band: 'Safe to deploy', 'Caution', or 'Do not release'. ProdWatch derives the verdict deterministically from the Deployment Blast Score (>=70 Safe, >=50 Caution, else Do not release), so this is a stable assertion for clearly-good and clearly-failed runs.",
+  "evaluatorTypeId": "uipath-contains",
+  "evaluatorConfig": {
+    "name": "Release verdict band",
+    "description": "Substring check on the verdict field.",
+    "targetOutputKey": "verdict",
+    "caseSensitive": false,
+    "negated": false
+  }
+}

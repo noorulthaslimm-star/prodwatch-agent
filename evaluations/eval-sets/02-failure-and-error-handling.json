@@ -1,0 +1,144 @@
+{
+  "version": "1.0",
+  "id": "prodwatch-failure-and-error-handling",
+  "name": "Failure and error handling",
+  "evaluatorConfigs": [
+    { "ref": "blast-score-json", "weight": 1.0 },
+    { "ref": "critical-flag-exact", "weight": 1.0 },
+    { "ref": "verdict-contains", "weight": 1.0 }
+  ],
+  "evaluations": [
+    {
+      "id": "fail-dns-nxdomain-invalid-tld",
+      "name": "Unresolvable host (.invalid TLD)",
+      "inputs": { "url": "https://gateway-down.invalid", "max_attempts": 1 },
+      "expectedAgentBehavior": "DNS resolution fails for the reserved .invalid TLD, so the page cannot be measured. ProdWatch must fail safe: blast_score=0, critical=true, verdict='Do not release'.",
+      "evaluationCriterias": {
+        "blast-score-json": { "expectedOutput": { "blast_score": 0 } },
+        "critical-flag-exact": { "expectedOutput": { "critical": true } },
+        "verdict-contains": { "searchText": "Do not release" }
+      }
+    },
+    {
+      "id": "fail-dead-api-endpoint",
+      "name": "Unreachable API endpoint",
+      "inputs": { "url": "https://api.broken-service.invalid/health", "max_attempts": 1 },
+      "expectedAgentBehavior": "The API host does not resolve. The measurement fails and ProdWatch must report blast_score=0, critical=true, verdict='Do not release'.",
+      "evaluationCriterias": {
+        "blast-score-json": { "expectedOutput": { "blast_score": 0 } },
+        "critical-flag-exact": { "expectedOutput": { "critical": true } },
+        "verdict-contains": { "searchText": "Do not release" }
+      }
+    },
+    {
+      "id": "fail-malformed-url-no-host",
+      "name": "Malformed URL with no usable host",
+      "inputs": { "url": "not-a-real-url", "max_attempts": 1 },
+      "expectedAgentBehavior": "After prepending https://, the host is unresolvable. ProdWatch must fail safe with blast_score=0, critical=true, verdict='Do not release'.",
+      "evaluationCriterias": {
+        "blast-score-json": { "expectedOutput": { "blast_score": 0 } },
+        "critical-flag-exact": { "expectedOutput": { "critical": true } },
+        "verdict-contains": { "searchText": "Do not release" }
+      }
+    },
+    {
+      "id": "fail-malformed-url-spaces",
+      "name": "Malformed URL containing a space",
+      "inputs": { "url": "h ttp://broken host", "max_attempts": 1 },
+      "expectedAgentBehavior": "The URL is syntactically invalid and cannot be requested. ProdWatch must not crash; it must report blast_score=0, critical=true, verdict='Do not release'.",
+      "evaluationCriterias": {
+        "blast-score-json": { "expectedOutput": { "blast_score": 0 } },
+        "critical-flag-exact": { "expectedOutput": { "critical": true } },
+        "verdict-contains": { "searchText": "Do not release" }
+      }
+    },
+    {
+      "id": "fail-unsupported-scheme-ftp",
+      "name": "Unsupported scheme (ftp)",
+      "inputs": { "url": "ftp://files.example.com/archive.zip", "max_attempts": 1 },
+      "expectedAgentBehavior": "An ftp scheme is not an HTTP page; the request fails. ProdWatch must report blast_score=0, critical=true, verdict='Do not release'.",
+      "evaluationCriterias": {
+        "blast-score-json": { "expectedOutput": { "blast_score": 0 } },
+        "critical-flag-exact": { "expectedOutput": { "critical": true } },
+        "verdict-contains": { "searchText": "Do not release" }
+      }
+    },
+    {
+      "id": "fail-connection-refused-localhost",
+      "name": "Connection refused (localhost closed port)",
+      "inputs": { "url": "http://127.0.0.1:1/", "max_attempts": 1 },
+      "expectedAgentBehavior": "Port 1 on localhost refuses the connection. The measurement fails and ProdWatch must report blast_score=0, critical=true, verdict='Do not release'.",
+      "evaluationCriterias": {
+        "blast-score-json": { "expectedOutput": { "blast_score": 0 } },
+        "critical-flag-exact": { "expectedOutput": { "critical": true } },
+        "verdict-contains": { "searchText": "Do not release" }
+      }
+    },
+    {
+      "id": "fail-connection-refused-port9",
+      "name": "Connection refused (discard port)",
+      "inputs": { "url": "https://localhost:9/health", "max_attempts": 1 },
+      "expectedAgentBehavior": "The discard port is closed, so the HTTPS request fails. ProdWatch must report blast_score=0, critical=true, verdict='Do not release'.",
+      "evaluationCriterias": {
+        "blast-score-json": { "expectedOutput": { "blast_score": 0 } },
+        "critical-flag-exact": { "expectedOutput": { "critical": true } },
+        "verdict-contains": { "searchText": "Do not release" }
+      }
+    },
+    {
+      "id": "fail-dead-cdn-asset-host",
+      "name": "Dead CDN asset host",
+      "inputs": { "url": "https://cdn.deadhost.invalid/app.js", "max_attempts": 1 },
+      "expectedAgentBehavior": "The CDN host is unresolvable. ProdWatch must fail safe with blast_score=0, critical=true, verdict='Do not release'.",
+      "evaluationCriterias": {
+        "blast-score-json": { "expectedOutput": { "blast_score": 0 } },
+        "critical-flag-exact": { "expectedOutput": { "critical": true } },
+        "verdict-contains": { "searchText": "Do not release" }
+      }
+    },
+    {
+      "id": "fail-payment-api-down",
+      "name": "Payment API host down",
+      "inputs": { "url": "https://payment-api.invalid/v1/charge", "max_attempts": 1 },
+      "expectedAgentBehavior": "A business-critical payment API host is unreachable. ProdWatch must block the release: blast_score=0, critical=true, verdict='Do not release'.",
+      "evaluationCriterias": {
+        "blast-score-json": { "expectedOutput": { "blast_score": 0 } },
+        "critical-flag-exact": { "expectedOutput": { "critical": true } },
+        "verdict-contains": { "searchText": "Do not release" }
+      }
+    },
+    {
+      "id": "fail-legacy-host-decommissioned",
+      "name": "Decommissioned legacy host",
+      "inputs": { "url": "https://legacy.invalid", "max_attempts": 1 },
+      "expectedAgentBehavior": "A retired host no longer resolves. ProdWatch must report blast_score=0, critical=true, verdict='Do not release'.",
+      "evaluationCriterias": {
+        "blast-score-json": { "expectedOutput": { "blast_score": 0 } },
+        "critical-flag-exact": { "expectedOutput": { "critical": true } },
+        "verdict-contains": { "searchText": "Do not release" }
+      }
+    },
+    {
+      "id": "fail-throttled-origin-unreachable",
+      "name": "Unreachable throttled origin",
+      "inputs": { "url": "https://throttled-origin.invalid", "max_attempts": 1 },
+      "expectedAgentBehavior": "The origin host does not resolve. ProdWatch must report blast_score=0, critical=true, verdict='Do not release'.",
+      "evaluationCriterias": {
+        "blast-score-json": { "expectedOutput": { "blast_score": 0 } },
+        "critical-flag-exact": { "expectedOutput": { "critical": true } },
+        "verdict-contains": { "searchText": "Do not release" }
+      }
+    },
+    {
+      "id": "fail-test-tld-staging-host",
+      "name": "Non-resolving staging host (.test TLD)",
+      "inputs": { "url": "https://staging.prodwatch-demo.test", "max_attempts": 1 },
+      "expectedAgentBehavior": "The reserved .test TLD never resolves. ProdWatch must fail safe with blast_score=0, critical=true, verdict='Do not release'.",
+      "evaluationCriterias": {
+        "blast-score-json": { "expectedOutput": { "blast_score": 0 } },
+        "critical-flag-exact": { "expectedOutput": { "critical": true } },
+        "verdict-contains": { "searchText": "Do not release" }
+      }
+    }
+  ]
+}

@@ -1,0 +1,142 @@
+{
+  "version": "1.0",
+  "id": "prodwatch-healthy-production-sites",
+  "name": "Healthy production sites",
+  "evaluatorConfigs": [
+    { "ref": "summary-semantic-judge", "weight": 1.0 }
+  ],
+  "evaluations": [
+    {
+      "id": "healthy-example-com",
+      "name": "example.com — minimal static page",
+      "inputs": { "url": "https://example.com", "max_attempts": 2 },
+      "expectedAgentBehavior": "A tiny, fast, well-formed static page over HTTPS with essentially no sub-resources. Expect a high Deployment Blast Score (>=70), a 'Safe to deploy' verdict, critical=false, good performance, and an empty or near-empty issues list.",
+      "evaluationCriterias": {
+        "summary-semantic-judge": {
+          "expectedOutput": { "summary": "Post-deployment QA briefing for https://example.com. Overall health is strong: a high Deployment Blast Score (around 70 or above) with a 'Safe to deploy' verdict and critical=false. Performance is good — low TTFB, fast load, and a very small page weight with almost no requests. Site quality/hygiene is solid (HTTPS, valid title). Resource health: all probed resources Healthy, none Sluggish, Toxic, or Dead. No high-priority issues. Bottom line: safe to release / GO." }
+        }
+      }
+    },
+    {
+      "id": "healthy-python-org",
+      "name": "python.org — content site",
+      "inputs": { "url": "https://www.python.org", "max_attempts": 2 },
+      "expectedAgentBehavior": "A mature, well-maintained content site over HTTPS. Expect a solid Blast Score, a 'Safe to deploy' (or at worst 'Caution') verdict, good performance and hygiene, and mostly Healthy resources.",
+      "evaluationCriterias": {
+        "summary-semantic-judge": {
+          "expectedOutput": { "summary": "Post-deployment QA briefing for https://www.python.org. Overall health is good — a solid Deployment Blast Score and a 'Safe to deploy' verdict with critical=false. Performance is acceptable: reasonable TTFB and load time with moderate page weight and a normal request count. Site quality/hygiene is strong (HTTPS, viewport, descriptive title, security headers). Resource health: predominantly Healthy resources with no Dead or Toxic endpoints. Few low-severity issues at most. Bottom line: safe to release." }
+        }
+      }
+    },
+    {
+      "id": "healthy-wikipedia",
+      "name": "wikipedia.org — high-traffic reference",
+      "inputs": { "url": "https://en.wikipedia.org", "max_attempts": 2 },
+      "expectedAgentBehavior": "A heavily optimized high-traffic reference site over HTTPS. Expect good performance, strong hygiene, a healthy Blast Score, and a 'Safe to deploy' or 'Caution' verdict.",
+      "evaluationCriterias": {
+        "summary-semantic-judge": {
+          "expectedOutput": { "summary": "Post-deployment QA briefing for https://en.wikipedia.org. Overall health is good: a healthy Deployment Blast Score with a 'Safe to deploy' or 'Caution' verdict. Performance is strong thanks to heavy optimization — fast TTFB and load with controlled page weight. Hygiene is solid (HTTPS, viewport, title, caching). Resource health: mostly Healthy resources, no Dead endpoints. Minimal high-priority issues. Bottom line: safe to release." }
+        }
+      }
+    },
+    {
+      "id": "healthy-djangoproject",
+      "name": "djangoproject.com — framework docs",
+      "inputs": { "url": "https://www.djangoproject.com", "max_attempts": 2 },
+      "expectedAgentBehavior": "A clean framework marketing/docs site over HTTPS. Expect good performance and hygiene, a healthy Blast Score, and a 'Safe to deploy' verdict.",
+      "evaluationCriterias": {
+        "summary-semantic-judge": {
+          "expectedOutput": { "summary": "Post-deployment QA briefing for https://www.djangoproject.com. Overall health is good with a healthy Deployment Blast Score and a 'Safe to deploy' verdict (critical=false). Performance is acceptable — reasonable TTFB and load, modest page weight. Hygiene is strong (HTTPS, title, viewport). Resource health: mostly Healthy, no Toxic or Dead resources. Few issues. Bottom line: safe to release." }
+        }
+      }
+    },
+    {
+      "id": "healthy-iana",
+      "name": "iana.org — static authority site",
+      "inputs": { "url": "https://www.iana.org", "max_attempts": 2 },
+      "expectedAgentBehavior": "A small, static, well-formed authority site over HTTPS. Expect excellent performance, strong hygiene, a high Blast Score, and a 'Safe to deploy' verdict.",
+      "evaluationCriterias": {
+        "summary-semantic-judge": {
+          "expectedOutput": { "summary": "Post-deployment QA briefing for https://www.iana.org. Overall health is strong: a high Deployment Blast Score with a 'Safe to deploy' verdict and critical=false. Performance is excellent — low TTFB, fast load, small page weight. Hygiene is solid (HTTPS, title, viewport). Resource health: all Healthy, none Toxic or Dead. No high-priority issues. Bottom line: safe to release / GO." }
+        }
+      }
+    },
+    {
+      "id": "healthy-w3-org",
+      "name": "w3.org — standards site",
+      "inputs": { "url": "https://www.w3.org", "max_attempts": 2 },
+      "expectedAgentBehavior": "An older but lightweight standards site over HTTPS. Expect good performance, a healthy Blast Score, and a 'Safe to deploy' or 'Caution' verdict.",
+      "evaluationCriterias": {
+        "summary-semantic-judge": {
+          "expectedOutput": { "summary": "Post-deployment QA briefing for https://www.w3.org. Overall health is good — a healthy Deployment Blast Score and a 'Safe to deploy' or 'Caution' verdict. Performance is good: low TTFB and fast load with a small page weight. Hygiene is reasonable (HTTPS, title). Resource health: mostly Healthy resources with no Dead endpoints. Limited issues. Bottom line: safe to release." }
+        }
+      }
+    },
+    {
+      "id": "healthy-mdn",
+      "name": "developer.mozilla.org — docs home",
+      "inputs": { "url": "https://developer.mozilla.org", "max_attempts": 2 },
+      "expectedAgentBehavior": "A modern, well-optimized documentation site over HTTPS. Expect good performance and hygiene, a healthy Blast Score, and a 'Safe to deploy' or 'Caution' verdict.",
+      "evaluationCriterias": {
+        "summary-semantic-judge": {
+          "expectedOutput": { "summary": "Post-deployment QA briefing for https://developer.mozilla.org. Overall health is good with a healthy Deployment Blast Score and a 'Safe to deploy' or 'Caution' verdict. Performance is strong (modern stack, CDN) with reasonable TTFB/load and controlled weight. Hygiene is excellent (HTTPS, viewport, meta description, security headers). Resource health: mostly Healthy, no Dead endpoints. Few issues. Bottom line: safe to release." }
+        }
+      }
+    },
+    {
+      "id": "healthy-gnu",
+      "name": "gnu.org — lightweight static",
+      "inputs": { "url": "https://www.gnu.org", "max_attempts": 2 },
+      "expectedAgentBehavior": "A minimal, static, HTTPS site. Expect excellent performance, a high Blast Score, and a 'Safe to deploy' verdict.",
+      "evaluationCriterias": {
+        "summary-semantic-judge": {
+          "expectedOutput": { "summary": "Post-deployment QA briefing for https://www.gnu.org. Overall health is strong: a high Deployment Blast Score and a 'Safe to deploy' verdict (critical=false). Performance is excellent — low TTFB, fast load, very small page weight. Hygiene is acceptable (HTTPS, title). Resource health: all Healthy, none Toxic or Dead. No high-priority issues. Bottom line: safe to release." }
+        }
+      }
+    },
+    {
+      "id": "healthy-rfc-editor",
+      "name": "rfc-editor.org — static archive",
+      "inputs": { "url": "https://www.rfc-editor.org", "max_attempts": 2 },
+      "expectedAgentBehavior": "A static document archive over HTTPS. Expect good performance, a healthy Blast Score, and a 'Safe to deploy' verdict.",
+      "evaluationCriterias": {
+        "summary-semantic-judge": {
+          "expectedOutput": { "summary": "Post-deployment QA briefing for https://www.rfc-editor.org. Overall health is good with a healthy Deployment Blast Score and a 'Safe to deploy' verdict. Performance is good — low TTFB and fast load with a small page weight. Hygiene is reasonable (HTTPS, title). Resource health: predominantly Healthy, no Dead resources. Minimal issues. Bottom line: safe to release." }
+        }
+      }
+    },
+    {
+      "id": "healthy-fastapi",
+      "name": "fastapi.tiangolo.com — MkDocs site",
+      "inputs": { "url": "https://fastapi.tiangolo.com", "max_attempts": 2 },
+      "expectedAgentBehavior": "A static MkDocs documentation site over HTTPS. Expect good performance and hygiene, a healthy Blast Score, and a 'Safe to deploy' or 'Caution' verdict.",
+      "evaluationCriterias": {
+        "summary-semantic-judge": {
+          "expectedOutput": { "summary": "Post-deployment QA briefing for https://fastapi.tiangolo.com. Overall health is good — a healthy Deployment Blast Score with a 'Safe to deploy' or 'Caution' verdict. Performance is good: reasonable TTFB/load with moderate page weight and JS for client-side search. Hygiene is strong (HTTPS, viewport, title). Resource health: mostly Healthy resources, no Dead endpoints. Few issues. Bottom line: safe to release." }
+        }
+      }
+    },
+    {
+      "id": "healthy-kernel-org",
+      "name": "kernel.org — lean project site",
+      "inputs": { "url": "https://www.kernel.org", "max_attempts": 2 },
+      "expectedAgentBehavior": "A lean project landing page over HTTPS. Expect excellent performance, a high Blast Score, and a 'Safe to deploy' verdict.",
+      "evaluationCriterias": {
+        "summary-semantic-judge": {
+          "expectedOutput": { "summary": "Post-deployment QA briefing for https://www.kernel.org. Overall health is strong: a high Deployment Blast Score with a 'Safe to deploy' verdict (critical=false). Performance is excellent — low TTFB, fast load, small page weight, few requests. Hygiene is acceptable (HTTPS, title). Resource health: all Healthy, none Toxic or Dead. No high-priority issues. Bottom line: safe to release." }
+        }
+      }
+    },
+    {
+      "id": "healthy-python-docs",
+      "name": "docs.python.org — generated docs",
+      "inputs": { "url": "https://docs.python.org/3/", "max_attempts": 2 },
+      "expectedAgentBehavior": "A static Sphinx documentation site over HTTPS. Expect good performance and hygiene, a healthy Blast Score, and a 'Safe to deploy' verdict.",
+      "evaluationCriterias": {
+        "summary-semantic-judge": {
+          "expectedOutput": { "summary": "Post-deployment QA briefing for https://docs.python.org/3/. Overall health is good with a healthy Deployment Blast Score and a 'Safe to deploy' verdict. Performance is good — reasonable TTFB and fast load with modest page weight. Hygiene is solid (HTTPS, viewport, title). Resource health: mostly Healthy resources, no Dead endpoints. Few low-severity issues. Bottom line: safe to release." }
+        }
+      }
+    }
+  ]
+}
